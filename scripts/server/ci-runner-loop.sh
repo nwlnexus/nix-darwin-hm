@@ -136,8 +136,17 @@ runner_gids=()
 # acl_allows PATH: PATH carries an ACL entry that allows something (macOS `ls -le` lists one per line as
 # " N: <who> allow <perms>"). Deny-only ACLs, such as the "group:everyone deny delete" macOS puts on some folders,
 # grant nothing and do not count.
+# Fails closed: if `ls` cannot list PATH, treat it as allowing. No pipe into `grep -q`, which under pipefail can turn
+# an early match (ls killed by SIGPIPE) into "no allow".
 acl_allows() {
-  /bin/ls -lde -- "$1" 2>/dev/null | grep -Eq '^ *[0-9]+: .* allow '
+  local listing
+  listing=$(/bin/ls -lde -- "$1" 2>/dev/null) || return 0
+  acl_text_allows "$listing"
+}
+
+# acl_text_allows TEXT: TEXT (macOS `ls -le` output) has an ACL entry line that allows something.
+acl_text_allows() {
+  grep -Eq '^ *[0-9]+: .* allow ' <<<"$1"
 }
 
 # not_runners PATH: no job can have written anything at or below PATH. Every entry must be:

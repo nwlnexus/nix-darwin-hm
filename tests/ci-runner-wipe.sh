@@ -179,5 +179,21 @@ printf 'x\n' >"$d/ro.deny" && chmod 0444 "$d/ro.deny"
 out=$(loop_fns 'ensure_denied _ghrunner "$1" 2>&1' "$d/ro.deny")
 [ $? -ne 0 ] && has "$out" "could not be added" && ok "an unfixable list fails" || bad "an unfixable list fails ($out)"
 
+# 14. The real ACL text check (acl_text_allows) on macOS `ls -le` output: deny-only passes, any allow is refused,
+# also inherited, with two-digit indexes and after many entries.
+deny_only=$'drwx------+ 3 u staff 96 Dec  1 10:00 /x\n 0: group:everyone deny delete\n 1: group:everyone inherited deny delete'
+inherited_allow=$'drwx------+ 3 u staff 96 Dec  1 10:00 /x\n 0: user:_ghrunner inherited allow add_file,add_subdirectory'
+many=$'drwx------+ 3 u staff 96 Dec  1 10:00 /x'
+for i in $(seq 0 11); do many+=$'\n '"$i"': group:everyone deny delete'; done
+many+=$'\n 12: group:staff allow list'
+loop_fns 'acl_text_allows "$1"' "$deny_only" && bad "deny-only ACL is not an allow" || ok "deny-only ACL is not an allow"
+loop_fns 'acl_text_allows "$1"' "$inherited_allow" && ok "inherited allow is refused" || bad "inherited allow is refused"
+loop_fns 'acl_text_allows "$1"' "$many" && ok "an allow after many entries is refused" ||
+  bad "an allow after many entries is refused"
+# acl_allows itself (not the stub) fails closed when the path cannot be listed.
+out=$(CI_ORG=o CI_GROUP=g CI_LABELS=l CI_APP_ID_FILE=/x CI_INSTALLATION_ID_FILE=/x CI_PRIVATE_KEY_FILE=/x CI_USER=u \
+  CI_WORK_DIR=/x CI_RUNNER_DIR=/x bash -c 'source "$1"; acl_allows "$2" && echo allows || echo none' _ "$script" "$tmp/no-such-path")
+[ "$out" = allows ] && ok "an unlistable path counts as allowing" || bad "an unlistable path counts as allowing ($out)"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
