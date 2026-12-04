@@ -183,7 +183,7 @@ in
       };
       endpoint = lib.mkOption {
         type = lib.types.str;
-        default = "http://obs-otlp.raptor-mimosa.ts.net:4318";
+        default = "http://obs-otlp-ha.raptor-mimosa.ts.net:4318";
         description = "Base URL of the collector's OTLP/HTTP receiver; /v1/metrics is appended. Tailnet-only by default.";
       };
       interval = lib.mkOption {
