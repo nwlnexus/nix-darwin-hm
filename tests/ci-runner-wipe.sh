@@ -1,40 +1,52 @@
 #!/usr/bin/env bash
-# Behaviour tests for the home wipe of scripts/server/ci-runner-loop.sh (empty_dir / leftover_ok / not_runners):
-# what macOS leaves in the runner's home and root cannot remove is kept and logged, anything a job could have
-# written fails the wipe and is named (olympus-sdk #394, #1261). Temp files only; runs unprivileged, so a folder
-# without write permission stands in for one macOS protects, and "the runner" is a uid chosen per case.
+# Behaviour tests for the home wipe of scripts/server/ci-runner-loop.sh (empty_dir / leftover_ok / not_runners) and
+# its cron/at deny-list repair (ensure_denied): what macOS leaves in the runner's home and root cannot remove is kept
+# and logged; anything a job could have written fails the wipe and is named (olympus-sdk #394, #1261).
+# Temp files only; runs unprivileged, so a folder without write permission stands in for one macOS protects, and
+# "the runner" is a uid (and groups) chosen per case. macOS ACLs cannot be made here: acl_allows is stubbed to read a
+# marker, which tests that the wipe consults it for every entry; the real one parses `/bin/ls -le` on the Mac.
 #   bash tests/ci-runner-wipe.sh            (needs bash, find; `just test-ci-runner-wipe`)
-# shellcheck disable=SC2016,SC2015  # bash -c bodies are quoted on purpose; ok never fails
+# shellcheck disable=SC2016,SC2015,SC2181  # bash -c bodies are quoted on purpose; ok never fails
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/../scripts/server/ci-runner-loop.sh"
 tmp="$(mktemp -d)"
-trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
+trap 'chmod -R u+rwx "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
 pass=0
 fail=0
 me=$(id -u)
+mygid=$(id -g)
 other=$((me + 4242))
+othergid=$((mygid + 4242))
 
 ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
 bad() { fail=$((fail + 1)); printf 'FAIL %s\n' "$1"; }
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 
-# wipe_home HOME RUNNER_UID: source the loop's functions and empty HOME as if RUNNER_UID were the runner user.
-# Prints the log; exits with empty_dir's status.
-wipe_home() {
+# loop_fns BODY ARGS...: run BODY with the loop's functions sourced (and acl_allows stubbed: an entry "allows"
+# when a sibling marker <entry>.acl-allow exists).
+loop_fns() {
+  local body=$1
+  shift
   CI_ORG=o CI_GROUP=g CI_LABELS=l CI_APP_ID_FILE=/x CI_INSTALLATION_ID_FILE=/x CI_PRIVATE_KEY_FILE=/x CI_USER=u \
     CI_WORK_DIR=/x CI_RUNNER_DIR=/x bash -c '
       source "$1"
-      runner_uid=$2
-      runner_gids=()
-      empty_dir "$3" 2>&1
-    ' _ "$script" "$2" "$1"
+      acl_allows() { [ -e "$1.acl-allow" ]; }
+      shift
+      '"$body" _ "$script" "$@"
+}
+
+# wipe_home HOME RUNNER_UID [RUNNER_GID...]: empty HOME as if RUNNER_UID were the runner user. Prints the log;
+# exits with empty_dir's status.
+wipe_home() {
+  loop_fns 'h=$1; runner_uid=$2; shift 2; runner_gids=("$@"); empty_dir "$h" 2>&1' "$@"
 }
 
 # A folder root cannot remove: no write permission for its owner (us) here; TCC or sunlnk on a Mac.
 stuck() { mkdir -p "$1" && printf x >"$1/f" && chmod 0555 "$1"; }
 
-# 1. data-hub after the macOS 27 upgrade: containermanagerd's folders stay, are logged, the wipe passes.
+# 1. data-hub after the upgrade: containermanagerd's folders stay, are logged, the wipe passes.
 h="$tmp/1/home"
 mkdir -p "$h/Library/Caches" "$h/work"
 stuck "$h/Library/ContainerManager"
@@ -43,17 +55,18 @@ printf x >"$h/work/job-output"
 out=$(wipe_home "$h" "$me")
 rc=$?
 [ "$rc" -eq 0 ] && ok "containermanagerd folders: wipe passes" || bad "containermanagerd folders: wipe passes ($out)"
-case "$out" in *"left OS-protected or not the runner's:"*ContainerManager*com.apple.containermanagerd*) ok "kept folders are logged" ;;
-*) bad "kept folders are logged ($out)" ;; esac
+has "$out" "left OS-protected or not the runner's:" && has "$out" "$h/Library/ContainerManager" &&
+  has "$out" "$h/Library/Caches/com.apple.containermanagerd" && ok "kept folders are logged" ||
+  bad "kept folders are logged ($out)"
 [ ! -e "$h/work" ] && ok "everything else is removed" || bad "everything else is removed"
 
 # 2. A folder macOS made as another user (root, a daemon), not writable by the runner: kept whatever its name.
 h="$tmp/2/home"
 stuck "$h/Library/Biome/streams"
-out=$(wipe_home "$h" "$other")
+out=$(wipe_home "$h" "$other" "$othergid")
 rc=$?
 [ "$rc" -eq 0 ] && ok "a tree that is not the runner's is kept" || bad "a tree that is not the runner's is kept ($out)"
-case "$out" in *"left OS-protected or not the runner's: $h/Library"*) ok "and logged" ;; *) bad "and logged ($out)" ;; esac
+has "$out" "left OS-protected or not the runner's: $h/Library" && ok "and logged" || bad "and logged ($out)"
 
 # 3. The same tree owned by the runner (a job could have written it): the wipe fails and names the file.
 h="$tmp/3/home"
@@ -61,8 +74,8 @@ stuck "$h/Library/Weird"
 out=$(wipe_home "$h" "$me")
 rc=$?
 [ "$rc" -ne 0 ] && ok "a runner-owned leftover fails the wipe" || bad "a runner-owned leftover fails the wipe"
-case "$out" in *"could not remove: $h/Library/Weird/f"*) ok "the log names the file, not just Library" ;;
-*) bad "the log names the file, not just Library ($out)" ;; esac
+has "$out" "could not remove: $h/Library/Weird/f" && ok "the log names the file, not just Library" ||
+  bad "the log names the file, not just Library ($out)"
 
 # 4. Not the runner's but world-writable (a job could have written into it): fails.
 h="$tmp/4/home"
@@ -70,27 +83,101 @@ mkdir -p "$h/Library/Open"
 printf x >"$h/Library/Open/f"
 chmod 0666 "$h/Library/Open/f"
 chmod 0555 "$h/Library/Open"
-out=$(wipe_home "$h" "$other")
-rc=$?
-[ "$rc" -ne 0 ] && ok "a world-writable leftover fails the wipe" || bad "a world-writable leftover fails the wipe ($out)"
+out=$(wipe_home "$h" "$other" "$othergid")
+[ $? -ne 0 ] && ok "a world-writable leftover fails the wipe" || bad "a world-writable leftover fails the wipe ($out)"
 
-# 5. Protected folders next to a job's file the wipe could not remove: fails, names only the job's file.
+# 5. Group-writable for a group the runner is in: fails; the same entry without the group write bit is kept.
 h="$tmp/5/home"
+mkdir -p "$h/Library/Grp"
+printf x >"$h/Library/Grp/f"
+chmod 0664 "$h/Library/Grp/f"
+chmod 0555 "$h/Library/Grp"
+out=$(wipe_home "$h" "$other" "$othergid" "$mygid")
+[ $? -ne 0 ] && ok "group-writable for a runner group fails" || bad "group-writable for a runner group fails ($out)"
+chmod u+w "$h/Library/Grp" && chmod 0644 "$h/Library/Grp/f" && chmod 0555 "$h/Library/Grp"
+out=$(wipe_home "$h" "$other" "$othergid" "$mygid")
+[ $? -eq 0 ] && ok "not group-writable: kept" || bad "not group-writable: kept ($out)"
+
+# 6. An allow ACL anywhere in a kept tree: fails (deny-only ACLs are the real acl_allows' business).
+h="$tmp/6/home"
+mkdir -p "$h/Library/Acl/sub"
+printf x >"$h/Library/Acl/sub/f"
+: >"$h/Library/Acl/sub/f.acl-allow"
+chmod 0555 "$h/Library/Acl/sub" "$h/Library/Acl"
+out=$(wipe_home "$h" "$other" "$othergid")
+[ $? -ne 0 ] && ok "an allow ACL in the tree fails the wipe" || bad "an allow ACL in the tree fails the wipe ($out)"
+
+# 7. A hard link to a file that is not the runner's (a job can link one into its home): fails.
+h="$tmp/7/home"
+mkdir -p "$h/Library/Links" "$tmp/7/root"
+printf x >"$tmp/7/root/secret"
+ln "$tmp/7/root/secret" "$h/Library/Links/link"
+chmod 0555 "$h/Library/Links"
+out=$(wipe_home "$h" "$other" "$othergid")
+[ $? -ne 0 ] && has "$out" "$h/Library/Links/link" && ok "a hard link fails the wipe and is named" ||
+  bad "a hard link fails the wipe and is named ($out)"
+
+# 8. A hard link at the top of a DARWIN_USER_* style dir: fails too.
+h="$tmp/8/T"
+mkdir -p "$h" "$tmp/8/root"
+printf x >"$tmp/8/root/secret"
+ln "$tmp/8/root/secret" "$h/link"
+chmod 0555 "$h"
+out=$(wipe_home "$h" "$other" "$othergid")
+[ $? -ne 0 ] && ok "a top-level hard link fails the wipe" || bad "a top-level hard link fails the wipe ($out)"
+
+# 9. A runner-owned symlink left in a protected folder: fails (find does not follow it).
+h="$tmp/9/home"
+mkdir -p "$h/Library/Sym"
+ln -s /etc/hosts "$h/Library/Sym/l"
+chmod 0555 "$h/Library/Sym"
+out=$(wipe_home "$h" "$me")
+[ $? -ne 0 ] && has "$out" "$h/Library/Sym/l" && ok "a runner-owned symlink fails the wipe" ||
+  bad "a runner-owned symlink fails the wipe ($out)"
+
+# 10. A subtree the wipe cannot list (nothing proven): fails.
+h="$tmp/10/home"
+mkdir -p "$h/Library/Shut/inner"
+printf x >"$h/Library/Shut/inner/f"
+chmod 0000 "$h/Library/Shut/inner"
+chmod 0555 "$h/Library/Shut"
+out=$(wipe_home "$h" "$other" "$othergid")
+[ $? -ne 0 ] && ok "an unreadable subtree fails the wipe" || bad "an unreadable subtree fails the wipe ($out)"
+
+# 11. Protected folders next to a job's file the wipe could not remove: fails, names only the job's file.
+h="$tmp/11/home"
 mkdir -p "$h/Library"
 stuck "$h/Library/ContainerManager"
 stuck "$h/Library/Stash"
 out=$(wipe_home "$h" "$me")
-rc=$?
-[ "$rc" -ne 0 ] && ok "protected plus a job file still fails" || bad "protected plus a job file still fails"
-case "$out" in *"could not remove: $h/Library/Stash/f") ok "only the job file is refused" ;;
-*) bad "only the job file is refused ($out)" ;; esac
+[ $? -ne 0 ] && ok "protected plus a job file still fails" || bad "protected plus a job file still fails"
+has "$out" "could not remove: $h/Library/Stash/f" && ! has "$out" "could not remove: $h/Library/ContainerManager" &&
+  ok "only the job file is refused" || bad "only the job file is refused ($out)"
 
-# 6. An empty home: nothing logged, passes.
-h="$tmp/6/home"
+# 12. An empty home: nothing logged, passes.
+h="$tmp/12/home"
 mkdir -p "$h"
 out=$(wipe_home "$h" "$me")
-rc=$?
-[ "$rc" -eq 0 ] && [ -z "$out" ] && ok "empty home: silent pass" || bad "empty home: silent pass ($out)"
+[ $? -eq 0 ] && [ -z "$out" ] && ok "empty home: silent pass" || bad "empty home: silent pass ($out)"
+
+# 13. Deny lists: an entry is added on a line of its own, also when the file lacks a final newline; present: untouched.
+d="$tmp/13"
+mkdir -p "$d"
+printf 'nobody' >"$d/cron.deny"
+out=$(loop_fns 'ensure_denied _ghrunner "$1" 2>&1' "$d/cron.deny")
+[ $? -eq 0 ] && [ "$(cat "$d/cron.deny")" = $'nobody\n_ghrunner' ] && has "$out" "added _ghrunner" &&
+  ok "deny entry added after a missing final newline" || bad "deny entry added after a missing final newline ($out)"
+printf 'nobody\n' >"$d/at.deny"
+loop_fns 'ensure_denied _ghrunner "$1"' "$d/at.deny" >/dev/null 2>&1
+[ "$(cat "$d/at.deny")" = $'nobody\n_ghrunner' ] && ok "deny entry added to a file ending in a newline" ||
+  bad "deny entry added to a file ending in a newline"
+cp "$d/at.deny" "$d/before"
+out=$(loop_fns 'ensure_denied _ghrunner "$1" 2>&1' "$d/at.deny")
+[ $? -eq 0 ] && [ -z "$out" ] && cmp -s "$d/at.deny" "$d/before" && ok "present entry: file untouched" ||
+  bad "present entry: file untouched ($out)"
+printf 'x\n' >"$d/ro.deny" && chmod 0444 "$d/ro.deny"
+out=$(loop_fns 'ensure_denied _ghrunner "$1" 2>&1' "$d/ro.deny")
+[ $? -ne 0 ] && has "$out" "could not be added" && ok "an unfixable list fails" || bad "an unfixable list fails ($out)"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

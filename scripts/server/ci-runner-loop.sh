@@ -133,18 +133,35 @@ no_files() {
 runner_uid=""
 runner_gids=()
 
-# not_runners PATH: nothing at or below PATH is owned by the runner user or writable by it (no write bit for others,
-# none for one of its groups), so no job can have written it: a job's files and folders are always its own, and it
-# can only change what it owns or what grants it write access. Fails when PATH cannot be fully listed (nothing proven).
-# This accepts what macOS creates in the home as another owner (containermanagerd, root) and keeps out of root's
-# reach, whatever a release names it (data-hub, macOS 27: olympus-sdk#1261).
+# acl_allows PATH: PATH carries an ACL entry that allows something (macOS `ls -le` lists one per line as
+# " N: <who> allow <perms>"). Deny-only ACLs, such as the "group:everyone deny delete" macOS puts on some folders,
+# grant nothing and do not count.
+acl_allows() {
+  /bin/ls -lde -- "$1" 2>/dev/null | grep -Eq '^ *[0-9]+: .* allow '
+}
+
+# not_runners PATH: no job can have written anything at or below PATH. Every entry must be:
+# - not owned by the runner user, with no write bit for others and none for a group the runner user is in (a job's
+#   files and folders are always its own, and it can only change what it owns or what grants it write access);
+# - without an allow ACL (an ACL can grant the runner user, `everyone` or `staff` write access the mode bits hide);
+# - a directory or a single-link file: a job can hard-link a file it does not own into its home, and a hard link
+#   to a root file would pass the owner and mode checks.
+# Fails when PATH cannot be fully listed (nothing proven). This accepts what macOS creates in the home as another
+# owner (containermanagerd, root) and keeps out of root's reach, whatever a release names it (olympus-sdk#1261).
+# Residual risk: a system daemon that a job asks to act for it (containermanagerd, cfprefsd and other XPC services)
+# writes as itself, so a job could still get content into a kept tree through such a service; the mode, owner and
+# ACL checks cannot see that. TCC container paths (tcc_protected) carry the same risk and were already accepted.
 not_runners() {
-  local p=$1 g out
+  local p=$1 g out e
   [ -n "$runner_uid" ] || return 1
-  local -a q=(-user "$runner_uid" -o -perm -0002)
+  local -a q=(-user "$runner_uid" -o -perm -0002 -o '(' ! -type d -links +1 ')')
   for g in "${runner_gids[@]}"; do q+=(-o '(' -group "$g" -perm -0020 ')'); done
   out=$(find "$p" '(' "${q[@]}" ')' -print -quit 2>/dev/null) || return 1
-  [ -z "$out" ]
+  [ -z "$out" ] || return 1
+  while IFS= read -r -d '' e; do
+    acl_allows "$e" && return 1
+  done < <(find "$p" -print0 2>/dev/null)
+  return 0
 }
 
 # leftover_ok PATH: a path the wipe may leave: a TCC-protected container path; a file-free folder macOS recreates or
@@ -195,6 +212,9 @@ empty_dir() {
   local dir=$1 p rc=0
   local -a kept=() refused=()
   [ -d "$dir" ] || return 0
+  # A job can set the user flags uchg/uappnd on what it owns, which would stop even root's rm; clear them first
+  # (system flags such as sunlnk and schg stay: a job cannot set those).
+  find "$dir" -mindepth 1 -maxdepth 1 -exec chflags -R nouchg,nouappnd {} + 2>/dev/null || true
   find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
   while IFS= read -r -d '' p; do
     leftover_ok "$p" || rc=1
@@ -204,6 +224,24 @@ empty_dir() {
   fi
   if [ "$rc" -ne 0 ]; then
     log "wipe: could not remove: ${refused[*]}"
+    return 1
+  fi
+}
+
+# ensure_denied USER FILE: USER has a line of its own in the cron/at deny list FILE; a missing entry is added back
+# (a macOS upgrade resets both lists: olympus-sdk#1261), after a newline if the file does not end with one. Fails
+# when the entry is still missing.
+ensure_denied() {
+  local u=$1 f=$2
+  if ! grep -qxF "$u" "$f" 2>/dev/null; then
+    {
+      [ -f "$f" ] || install -m 0644 -o root -g wheel /dev/null "$f"
+      if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then printf '\n' >>"$f"; fi
+      printf '%s\n' "$u" >>"$f"
+    } 2>/dev/null && log "wipe: added $u to $f (it was missing)"
+  fi
+  if ! grep -qxF "$u" "$f" 2>/dev/null; then
+    log "wipe: $u is not in $f and could not be added"
     return 1
   fi
 }
@@ -272,18 +310,9 @@ wipe() {
     log "wipe: cron or at jobs of $CI_USER remain"
     rc=1
   fi
-  # A macOS upgrade resets both lists (data-hub, olympus-sdk#1261); put the entry back as activation does, then check.
+  # Activation puts the user in both lists; a macOS upgrade resets them, so the loop repairs them too.
   for d in cron.deny at.deny; do
-    d="/usr/lib/cron/$d"
-    if ! grep -qxF "$CI_USER" "$d" 2>/dev/null; then
-      { [ -f "$d" ] || install -m 0644 -o root -g wheel /dev/null "$d"; } 2>/dev/null &&
-        printf '%s\n' "$CI_USER" >>"$d" 2>/dev/null &&
-        log "wipe: added $CI_USER to $d (it was missing)"
-    fi
-    if ! grep -qxF "$CI_USER" "$d" 2>/dev/null; then
-      log "wipe: $CI_USER is not in $d and could not be added"
-      rc=1
-    fi
+    ensure_denied "$CI_USER" "/usr/lib/cron/$d" || rc=1
   done
   # The per-user temporary and cache dirs under /var/folders (DARWIN_USER_DIR, _CACHE_DIR, _TEMP_DIR). Asked of the
   # user itself (the path derives from its uuid); getconf exits at once.
