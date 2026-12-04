@@ -183,6 +183,10 @@ test-work-only-private-input:
 test-claude-agent-session:
     bash tests/claude-agent-session.sh
 
+# Behaviour tests for the CI runner's home wipe (temp dirs only; needs bash and find, no nix; olympus-sdk#1261).
+test-ci-runner-wipe:
+    bash tests/ci-runner-wipe.sh
+
 # Dry walk of install.sh (macOS bootstrap) with stubbed curl/sudo/scutil; no nix needed.
 test-install-sh:
     bash tests/install-sh.sh

@@ -162,7 +162,7 @@ and Tart. Neither does anything useful until the owner has done the one-time ste
 - **VM**: `io.olympus.server-vm`, a LaunchDaemon that runs `tart run --no-graphics --net-bridged=en0 mmini-01-vm`
   at boot with nobody logged in, KeepAlive, as the owner's account (see `system/darwin/server-linux-vm.nix` for why
   not root). Ubuntu 24.04 arm64 from `ghcr.io/cirruslabs/ubuntu:24.04`, 6 vCPU, 12 GiB, 150 GB. It starts only
-  once `server-vm-provision` has written `~/.tart/mmini-01-vm.provisioned`. Log: `/var/log/server-vm.log`.
+  once `server-vm-provision` has written `~/.tart/mmini-01-vm.provisioned`. Log: `~/Library/Logs/server-vm.log` (the owner's; before olympus-sdk#1261 it was `/var/log/server-vm.log`).
 - **Memory**: the mini has 24 GB. The VM holds 12 GiB, the rest is macOS, Tailscale and one runner job at a time.
   A job that needs more than about 8 GB will push the host into swap; keep memory-heavy jobs on the cluster.
 
@@ -275,7 +275,7 @@ The VM is up, headless and bridged:
 
 ```sh
 tart list
-sudo tail -n 20 /var/log/server-vm.log
+tail -n 20 ~/Library/Logs/server-vm.log
 ssh -o PasswordAuthentication=no ansible@<VM_ADDRESS> hostname
 ssh -o PubkeyAuthentication=no admin@<VM_ADDRESS> true
 ssh ansible@<VM_ADDRESS> 'uname -m; nproc; free -g; df -h /'
@@ -285,7 +285,7 @@ Expect `mmini-01-vm` running in `tart list`, the address you reserved for `<VM_A
 VM's hostname, the second refused, and `aarch64`, 6 CPUs, about 12 GiB and about 150 GB. Reboot the mini with nobody
 logged in and repeat the first check: the VM must come back by itself.
 
-If the VM daemon loops with a Virtualization.framework error in `/var/log/server-vm.log`, that is the part of this
+If the VM daemon loops with a Virtualization.framework error in `~/Library/Logs/server-vm.log`, that is the part of this
 design that was not verified on hardware (a LaunchDaemon with `UserName` and no GUI session). Report the exact error
 before changing anything; the fallback is to run the same command as a LaunchAgent with auto-login, which this role
 otherwise avoids.
