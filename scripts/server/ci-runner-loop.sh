@@ -129,34 +129,81 @@ no_files() {
   [ -z "$(find "$1" -mindepth 1 ! -type d -print -quit 2>/dev/null)" ]
 }
 
-# leftover_ok PATH: a path the wipe may leave: a TCC-protected container path; a file-free folder macOS recreates or
-# pins (cfprefsd's ~/Library/Preferences, T/TemporaryItems on data-hub, sunlnk folders such as T/com.apple.trustd,
-# seen on the minis); or a
-# folder whose every entry is one of those.
-leftover_ok() {
-  local p=$1 c n=0
-  tcc_protected "$p" && return 0
-  [ -d "$p" ] && [ ! -L "$p" ] || return 1
-  case "$p" in */Library/Preferences | */T/TemporaryItems) no_files "$p" && return 0 ;; esac
-  has_sunlnk "$p" && no_files "$p" && return 0
-  while IFS= read -r -d '' c; do
-    n=$((n + 1))
-    leftover_ok "$c" || return 1
-  done < <(find "$p" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
-  [ "$n" -gt 0 ]
+# The runner user's uid and every group it is in; set by wipe() before it empties anything (see not_runners).
+runner_uid=""
+runner_gids=()
+
+# not_runners PATH: nothing at or below PATH is owned by the runner user or writable by it (no write bit for others,
+# none for one of its groups), so no job can have written it: a job's files and folders are always its own, and it
+# can only change what it owns or what grants it write access. Fails when PATH cannot be fully listed (nothing proven).
+# This accepts what macOS creates in the home as another owner (containermanagerd, root) and keeps out of root's
+# reach, whatever a release names it (data-hub, macOS 27: olympus-sdk#1261).
+not_runners() {
+  local p=$1 g out
+  [ -n "$runner_uid" ] || return 1
+  local -a q=(-user "$runner_uid" -o -perm -0002)
+  for g in "${runner_gids[@]}"; do q+=(-o '(' -group "$g" -perm -0020 ')'); done
+  out=$(find "$p" '(' "${q[@]}" ')' -print -quit 2>/dev/null) || return 1
+  [ -z "$out" ]
 }
 
-# empty_dir DIR: remove everything inside DIR; fail if anything is left that leftover_ok does not accept.
+# leftover_ok PATH: a path the wipe may leave: a TCC-protected container path; a file-free folder macOS recreates or
+# pins (cfprefsd's ~/Library/Preferences, T/TemporaryItems on data-hub, sunlnk folders such as T/com.apple.trustd,
+# seen on the minis); a tree no job can have written (not_runners); or a folder whose every entry is one of those.
+# Every leftover it accepts goes to `kept` and every one it refuses to `refused` (the deepest paths, for the log).
+leftover_ok() {
+  local p=$1 c n=0 rc=0
+  if tcc_protected "$p"; then
+    kept+=("$p")
+    return 0
+  fi
+  if [ -d "$p" ] && [ ! -L "$p" ]; then
+    case "$p" in */Library/Preferences | */T/TemporaryItems)
+      if no_files "$p"; then
+        kept+=("$p")
+        return 0
+      fi
+      ;;
+    esac
+    if has_sunlnk "$p" && no_files "$p"; then
+      kept+=("$p")
+      return 0
+    fi
+  fi
+  if not_runners "$p"; then
+    kept+=("$p")
+    return 0
+  fi
+  if [ ! -d "$p" ] || [ -L "$p" ]; then
+    refused+=("$p")
+    return 1
+  fi
+  while IFS= read -r -d '' c; do
+    n=$((n + 1))
+    leftover_ok "$c" || rc=1
+  done < <(find "$p" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+  if [ "$n" -eq 0 ]; then
+    refused+=("$p")
+    return 1
+  fi
+  return "$rc"
+}
+
+# empty_dir DIR: remove everything inside DIR; fail if anything is left that leftover_ok does not accept. Logs what it
+# kept (protected or not the runner's) and, on failure, each path it could not remove.
 empty_dir() {
-  local dir=$1 p
-  local -a left=()
+  local dir=$1 p rc=0
+  local -a kept=() refused=()
   [ -d "$dir" ] || return 0
   find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
   while IFS= read -r -d '' p; do
-    leftover_ok "$p" || left+=("$p")
+    leftover_ok "$p" || rc=1
   done < <(find "$dir" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
-  if [ "${#left[@]}" -gt 0 ]; then
-    log "wipe: could not remove: ${left[*]}"
+  if [ "${#kept[@]}" -gt 0 ]; then
+    log "wipe: left OS-protected or not the runner's: ${kept[*]}"
+  fi
+  if [ "$rc" -ne 0 ]; then
+    log "wipe: could not remove: ${refused[*]}"
     return 1
   fi
 }
@@ -202,6 +249,8 @@ wipe() {
     return 1
   fi
   home="$CI_WORK_DIR/home"
+  runner_uid=$uid
+  read -r -a runner_gids <<<"$(id -G "$CI_USER")"
   # launchd first: a job can bootstrap or `launchctl submit` a KeepAlive agent into its own user domain, which would
   # restart whatever pkill kills and outlive the wipe. A gui domain only exists after a GUI login (never on a server).
   launchctl bootout "gui/$uid" >/dev/null 2>&1 || true
@@ -223,9 +272,16 @@ wipe() {
     log "wipe: cron or at jobs of $CI_USER remain"
     rc=1
   fi
+  # A macOS upgrade resets both lists (data-hub, olympus-sdk#1261); put the entry back as activation does, then check.
   for d in cron.deny at.deny; do
-    if ! grep -qxF "$CI_USER" "/usr/lib/cron/$d" 2>/dev/null; then
-      log "wipe: $CI_USER is not in /usr/lib/cron/$d (darwin-rebuild switch manages it)"
+    d="/usr/lib/cron/$d"
+    if ! grep -qxF "$CI_USER" "$d" 2>/dev/null; then
+      { [ -f "$d" ] || install -m 0644 -o root -g wheel /dev/null "$d"; } 2>/dev/null &&
+        printf '%s\n' "$CI_USER" >>"$d" 2>/dev/null &&
+        log "wipe: added $CI_USER to $d (it was missing)"
+    fi
+    if ! grep -qxF "$CI_USER" "$d" 2>/dev/null; then
+      log "wipe: $CI_USER is not in $d and could not be added"
       rc=1
     fi
   done
@@ -339,6 +395,11 @@ stage_runner() {
   chown -R "$CI_USER:$group" "$CI_WORK_DIR/runner"
   chmod -R u+w "$CI_WORK_DIR/runner"
 }
+
+# Sourced (tests/ci-runner-wipe.sh): the functions only, no loop.
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then
+  return 0
+fi
 
 on_term() {
   trap - TERM INT

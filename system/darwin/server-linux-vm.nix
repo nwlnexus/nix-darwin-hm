@@ -31,7 +31,10 @@ let
   home = "/Users/${user}";
   tart = "${pkgs.tart}/bin/tart";
   marker = "${home}/.tart/${cfg.name}.provisioned";
-  log = "/var/log/server-vm.log";
+  # In the owner's own ~/Library/Logs, not /var/log: launchd opens StandardOutPath as UserName, so the owner can
+  # create the file there itself. A /var/log file had to be made by activation, and a macOS upgrade that replaced
+  # /var/log left the VM down until the next switch (data-hub, olympus-sdk#1261).
+  log = "${home}/Library/Logs/server-vm.log";
 
   run = pkgs.writeScript "server-vm-run" ''
     #!${pkgs.bash}/bin/bash
@@ -135,13 +138,6 @@ in
         StandardErrorPath = log;
       };
     };
-
-    # launchd would create the log as root, which the daemon (running as the owner) could not write to.
-    system.activationScripts.postActivation.text = ''
-      if [ ! -e ${log} ]; then
-        install -m 0640 -o ${lib.escapeShellArg user} -g wheel /dev/null ${log}
-      fi
-    '';
 
     assertions = [
       {

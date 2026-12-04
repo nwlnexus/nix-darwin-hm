@@ -65,4 +65,5 @@ jobs:
           just test-claude-telemetry-wire;
           just test-claude-agent-session;
           just test-second-brain-sync;
+          just test-ci-runner-wipe;
           just test-work-only-private-input'

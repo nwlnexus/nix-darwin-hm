@@ -769,7 +769,8 @@ in
       };
   };
 
-  # The Tart daemon: runs as the primary user, headless on the bridged NIC, KeepAlive, logs under /var/log.
+  # The Tart daemon: runs as the primary user, headless on the bridged NIC, KeepAlive, logs in the owner's
+  # ~/Library/Logs, which needs no activation run (olympus-sdk#1261).
   testVmDaemon = {
     expr =
       let
@@ -790,18 +791,20 @@ in
         tart = lib.hasSuffix "/bin/tart" e.TART_BIN && lib.hasInfix "-tart-" e.TART_BIN;
         marker = e.VM_MARKER;
         runs = lib.hasInfix "exec \"$TART_BIN\" run --no-graphics \"--net-bridged=$VM_BRIDGE\" \"$VM_NAME\"" runScript;
+        logNotFromActivation = !(lib.hasInfix "server-vm.log" (postActivation sys));
       };
     expected = {
       Label = "io.olympus.server-vm";
       UserName = user;
       RunAtLoad = true;
       KeepAlive = true;
-      StandardOutPath = "/var/log/server-vm.log";
+      StandardOutPath = "/Users/${user}/Library/Logs/server-vm.log";
       name = "mmini-01-vm";
       bridge = "en0";
       tart = true;
       marker = "/Users/${user}/.tart/mmini-01-vm.provisioned";
       runs = true;
+      logNotFromActivation = true;
     };
   };
 
