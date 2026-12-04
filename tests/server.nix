@@ -414,7 +414,7 @@ in
               StartInterval = 60;
               root = true;
               waitsForStore = true;
-              CI_HB_ENDPOINT = "http://obs-otlp.raptor-mimosa.ts.net:4318";
+              CI_HB_ENDPOINT = "http://obs-otlp-ha.raptor-mimosa.ts.net:4318";
               CI_HB_LABEL = "io.olympus.ci-runner";
               CI_USER = "_ghrunner";
               sameState = true;
