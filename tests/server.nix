@@ -566,7 +566,7 @@ in
         # only after the deregistration succeeded are the runner user's processes stopped.
         recycleIdleOnly =
           has "job_running \"$uid\" && return 1"
-          && has "jq -er '.busy'"
+          && has "jq -r '.busy | tostring'"
           && has "[ \"$busy\" = false ] || return 1";
         contactsPlaceholder = has "placeholder_ok \"$p\"";
         # Registration comes after both checks.
