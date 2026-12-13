@@ -44,7 +44,7 @@ let
     ${lib.optionalString (tokenFile != null) ''
       tokenFile=${lib.escapeShellArg tokenFile}
       if [ -r "$tokenFile" ]; then
-        CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '\r\n' < "$tokenFile")"
+        CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$tokenFile")"
         export CLAUDE_CODE_OAUTH_TOKEN
       fi
     ''}
