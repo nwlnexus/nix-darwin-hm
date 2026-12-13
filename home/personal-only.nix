@@ -8,7 +8,9 @@
 # - no ~/projects/work/.envrc, no direnv whitelist entry for it and no mise trust for the tree (home/default.nix,
 #   home/linux-shell.nix);
 # - git: no work include (`gitdir:projects/work/` and the work remote patterns; home/cli/git);
-# - ssh: no work GitHub/GitLab alias, no dtlr switch or bastion blocks (home/ssh_config.nix);
+# - ssh: no work GitHub/GitLab alias, no dtlr switch or bastion blocks (home/ssh_config.nix), and no work
+#   GitLab key: `gitlab-work` sits in the personal 1Password account, so the account filter keeps it; it is
+#   excluded here, and a key left by an earlier switch is removed at activation;
 { config, lib, ... }:
 let
   cfg = config.d.personalOnly;
@@ -29,6 +31,16 @@ in
 
   config = lib.mkIf cfg.enable {
     d.apps.onepassword.allowedAccounts = [ cfg.onepasswordAccount ];
+    d.apps.onepassword.excludeSecrets = [ "gitlab-work" ];
+
+    # Remove the work GitLab key an earlier switch wrote (exact paths only).
+    home.activation.personalOnlyRemoveWorkKey = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      for f in "$HOME/.ssh/gitlab-work-gl" "$HOME/.ssh/gitlab-work-gl.pub"; do
+        if [ -e "$f" ]; then
+          run rm -f "$f"
+        fi
+      done
+    '';
 
     assertions = [
       {
