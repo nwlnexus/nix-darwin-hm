@@ -43,7 +43,8 @@ let
       exit 1
     fi
     export CLAUDE_CONFIG_DIR="$dir"
-    CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '\r\n' < "$f")"
+    # A token has no whitespace; strip all of it (a copy from the wrapped `claude setup-token` output adds spaces).
+    CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$f")"
     export CLAUDE_CODE_OAUTH_TOKEN
     exec ${lib.escapeShellArg "${home}/.local/bin/claude"} "$@"
   '';
