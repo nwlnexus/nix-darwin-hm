@@ -72,6 +72,18 @@ let
   telHost = withTelemetry deployed { file = telemetryFixture; } null;
   telHostOff = withTelemetry deployed { file = null; } null;
   telData = c: c.home.activation.claudeTelemetry.data or "";
+  # atlas MCP server (olympus-os W11): off by default; on through extendModules only.
+  atlasData = c: c.home.activation.claudeAtlasMcp.data or "";
+  atlasHost =
+    (deployed.extendModules {
+      modules = [ { d.claudeHarness.atlasMcp.enable = lib.mkOverride 40 true; } ];
+    }).config;
+  atlasMac =
+    (flake.darwinConfigurations.nwl-mstudio.extendModules {
+      modules = [
+        { home-manager.users.nwilliams-lucas.d.claudeHarness.atlasMcp.enable = lib.mkOverride 40 true; }
+      ];
+    }).config.home-manager.users.nwilliams-lucas;
   # The pinned olympus-sdk may or may not carry the autoMode source (added in olympus-sdk#585).
   sdkHasAutoMode = builtins.pathExists "${flake.inputs.olympus-sdk}/config/claude/auto-mode.json";
   sdkHasTelemetry = builtins.pathExists "${flake.inputs.olympus-sdk}/config/claude/telemetry.json";
@@ -385,6 +397,103 @@ in
       "account=work,deployment.environment=example"
       true
       true
+    ];
+  };
+
+  # atlas MCP server (olympus-os W11): no host enables it; off, the activation only removes this option's own entry.
+  testHarnessAtlasMcpOffEverywhere = {
+    expr =
+      map
+        (c: [
+          c.d.claudeHarness.atlasMcp.enable
+          c.d.claudeHarness.atlasMcp.entry
+          (lib.hasInfix "/bin/atlas-mcp-wire disable /nix/store/" (atlasData c))
+          (lib.hasInfix " enable " (atlasData c))
+        ])
+        (
+          [ host ]
+          ++ map (n: flake.darwinConfigurations.${n}.config.home-manager.users.nwilliams-lucas) (
+            lib.attrNames flake.darwinConfigurations
+          )
+        );
+    expected = lib.genList (_: [
+      false
+      null
+      true
+      false
+    ]) (1 + lib.length (lib.attrNames flake.darwinConfigurations));
+  };
+  testHarnessAtlasMcpOnHost = {
+    expr = [
+      atlasHost.d.claudeHarness.atlasMcp.entry
+      (map (f: lib.hasInfix f (atlasData atlasHost)) [
+        "/bin/atlas-mcp-wire enable /nix/store/"
+        "-claude-atlas-mcp.json ${h}/.claude-personal/.claude.json ${h}/.claude-personal/settings.json"
+        "${h}/.claude.json"
+        "/.claude/settings.json"
+      ])
+      (lib.elem "agentHostDirs" atlasHost.home.activation.claudeAtlasMcp.after)
+    ];
+    expected = [
+      {
+        type = "stdio";
+        command = "/usr/local/bin/atlas";
+        args = [
+          "mcp"
+          "serve"
+        ];
+      }
+      [
+        true
+        true
+        false
+        false
+      ]
+      true
+    ];
+  };
+  # On a Mac the default ~/.claude dir's user-scope file is ~/.claude.json, not ~/.claude/.claude.json.
+  testHarnessAtlasMcpOnMac = {
+    expr = map (f: lib.hasInfix f (atlasData atlasMac)) [
+      "/bin/atlas-mcp-wire enable /nix/store/"
+      "-claude-atlas-mcp.json ${m}/.claude.json ${m}/.claude/settings.json"
+      "${m}/.claude/.claude.json"
+    ];
+    expected = [
+      true
+      true
+      false
+    ];
+  };
+  testHarnessAtlasMcpCommandAndDirs = {
+    expr =
+      let
+        c =
+          (deployed.extendModules {
+            modules = [
+              {
+                d.claudeHarness.dirs = lib.mkOverride 40 [
+                  ".claude-personal"
+                  ".claude-work"
+                ];
+                d.claudeHarness.atlasMcp = {
+                  enable = lib.mkOverride 40 true;
+                  command = lib.mkOverride 40 "/opt/atlas/bin/atlas";
+                  dirs = lib.mkOverride 40 [ ".claude-personal" ];
+                };
+              }
+            ];
+          }).config;
+      in
+      [
+        c.d.claudeHarness.atlasMcp.entry.command
+        (lib.hasInfix "${h}/.claude-personal/.claude.json" (atlasData c))
+        (lib.hasInfix "${h}/.claude-work/" (atlasData c))
+      ];
+    expected = [
+      "/opt/atlas/bin/atlas"
+      true
+      false
     ];
   };
 

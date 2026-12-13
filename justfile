@@ -167,6 +167,10 @@ test-claude-plugin-wire:
 test-claude-settings-wire:
     bash tests/claude-settings-wire.sh
 
+# Behaviour tests for the atlas MCP server wiring script (temp files only; needs jq, no nix; olympus-os W11).
+test-claude-atlas-mcp-wire:
+    bash tests/claude-atlas-mcp-wire.sh
+
 # Behaviour tests for the second-brain clone/pull script (local bare repos; needs git, no nix).
 test-second-brain-sync:
     bash tests/second-brain-sync.sh

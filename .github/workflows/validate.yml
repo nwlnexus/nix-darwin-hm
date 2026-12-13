@@ -62,6 +62,7 @@ jobs:
           just test-claude-contract;
           just test-claude-plugin-wire;
           just test-claude-settings-wire;
+          just test-claude-atlas-mcp-wire;
           just test-claude-telemetry-wire;
           just test-claude-agent-session;
           just test-second-brain-sync;
