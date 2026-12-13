@@ -338,6 +338,7 @@ in
         runnerPinned = lib.hasInfix "actions-runner-osx-arm64-" e.CI_RUNNER_DIR;
         keyPath = e.CI_PRIVATE_KEY_FILE;
         noSecretInEnv = !(lib.any (lib.hasInfix "BEGIN") (lib.attrValues e));
+        maxIdle = e.CI_MAX_IDLE;
       };
     expected = {
       Label = "io.olympus.ci-runner";
@@ -351,6 +352,7 @@ in
       runnerPinned = true;
       keyPath = "/var/root/ci-runner/private-key.pem";
       noSecretInEnv = true;
+      maxIdle = "21600";
     };
   };
 
@@ -560,6 +562,13 @@ in
         dnsFromResolvConf = has "-t ci_dns -T add $ns";
         lan6Filled = has "-t ci_lan6 -T add $lan6";
         keepsAppleRuleset = has "pfctl -q -f /etc/pf.conf" && !(has "pfctl -F all");
+        # Idle recycle (olympus-sdk#1275): never a runner with a job (local Runner.Worker, GitHub's busy flag), and
+        # only after the deregistration succeeded are the runner user's processes stopped.
+        recycleIdleOnly =
+          has "job_running \"$uid\" && return 1"
+          && has "jq -er '.busy'"
+          && has "[ \"$busy\" = false ] || return 1";
+        contactsPlaceholder = has "placeholder_ok \"$p\"";
         # Registration comes after both checks.
         order =
           let
@@ -591,6 +600,8 @@ in
         dnsFromResolvConf = true;
         lan6Filled = true;
         keepsAppleRuleset = true;
+        recycleIdleOnly = true;
+        contactsPlaceholder = true;
         order = true;
       };
     };

@@ -161,6 +161,18 @@ in
       default = 10;
       description = "nice(1) value for the job, so it yields to the VM and the system daemons.";
     };
+    maxIdle = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 21600;
+      description = ''
+        Seconds a registered runner may wait for a job before the loop deregisters it (only while it is idle: no job
+        running, GitHub reports it not busy), wipes the runner user and registers a fresh one; 0 keeps a registration
+        until a job comes. Without it an idle Mac keeps one registration for days, and whatever macOS writes into the
+        idle home that the wipe cannot remove only shows at the wipe after the next job, while that workflow waits
+        (olympus-sdk#1275). 6 hours: four wipes a day while idle, so such a file shows (and the wipe alert fires) within
+        hours of appearing rather than at the next release; one token and one registration per recycle cost nothing.
+      '';
+    };
     stateFile = lib.mkOption {
       type = lib.types.str;
       default = "/var/db/ci-runner/state";
@@ -324,7 +336,22 @@ in
     # - the runner user is taken out of any Public-folder share group it is a direct member of. On these Macs the
     #   membership comes from the group nesting `everyone` (every account is a member), which a user record cannot
     #   leave; the network side is closed by the pf anchor (SMB on loopback and the LAN).
+    # - the Contacts preferences placeholder (olympus-sdk#1275; see contacts_placeholder_rel in the loop): an empty
+    #   root-owned folder at ~/Library/Preferences/com.apple.AddressBook.plist, so the contactsd that a daily macOS
+    #   task starts for the idle runner user cannot leave a file there that the wipe (root without Full Disk Access)
+    #   cannot remove. Only a process with Full Disk Access can create it (a switch from an ssh or Terminal session on
+    #   a host that grants it); without it this warns and the loop logs the missing placeholder at every wipe. A file
+    #   already there (from before the placeholder) is removed first; it is preferences, not job output.
     system.activationScripts.postActivation.text = lib.mkAfter ''
+      ci_prefs=${lib.escapeShellArg "${cfg.workDir}/home/Library/Preferences"}
+      ci_ph="$ci_prefs/com.apple.AddressBook.plist"
+      if [ "$(/usr/bin/stat -f '%Su:%Sg %Lp %HT' "$ci_ph" 2>/dev/null)" != "root:wheel 755 Directory" ]; then
+        { /usr/bin/install -d -m 0700 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.user} \
+            ${lib.escapeShellArg "${cfg.workDir}/home/Library"} "$ci_prefs" &&
+          { [ ! -e "$ci_ph" ] && [ ! -L "$ci_ph" ] || /bin/rm -rf "$ci_ph"; } &&
+          /usr/bin/install -d -m 0755 -o root -g wheel "$ci_ph"; } 2>/dev/null ||
+          echo "warning: could not create the CI runner Contacts placeholder $ci_ph (needs Full Disk Access; olympus-sdk#1275)" >&2
+      fi
       for f in /usr/lib/cron/cron.deny /usr/lib/cron/at.deny; do
         [ -f "$f" ] || /usr/bin/install -m 0644 -o root -g wheel /dev/null "$f"
         /usr/bin/grep -qxF ${lib.escapeShellArg cfg.user} "$f" || printf '%s\n' ${lib.escapeShellArg cfg.user} >>"$f"
@@ -371,6 +398,7 @@ in
           CI_PF_RULES = if net.enable then "${pfRules}" else "";
           CI_LOG_FILE = logFile;
           CI_STATE_FILE = cfg.stateFile;
+          CI_MAX_IDLE = toString cfg.maxIdle;
         };
         RunAtLoad = true;
         KeepAlive = true;
