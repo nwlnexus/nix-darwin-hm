@@ -162,6 +162,29 @@ let
     text = builtins.readFile ./telemetry-wire.sh;
   };
 
+  # atlas's read-only host tools as a stdio MCP server (olympus-os W11): the user-scope entry and its allow rule.
+  acfg = cfg.atlasMcp;
+  atlasEntry = {
+    type = "stdio";
+    command = acfg.command;
+    args = [
+      "mcp"
+      "serve"
+    ];
+  };
+  atlasEntryJson = pkgs.writeText "claude-atlas-mcp.json" (builtins.toJSON atlasEntry);
+  # The user-scope file Claude Code reads: ~/.claude.json for the default ~/.claude, else <CLAUDE_CONFIG_DIR>/.claude.json.
+  claudeJsonOf =
+    dir: if dir == ".claude" then "${home}/.claude.json" else "${home}/${dir}/.claude.json";
+  atlasMcpWire = pkgs.writeShellApplication {
+    name = "atlas-mcp-wire";
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    text = builtins.readFile ./atlas-mcp-wire.sh;
+  };
+
   contractUnwire = pkgs.writeShellApplication {
     name = "contract-unwire";
     runtimeInputs = [
@@ -220,6 +243,37 @@ in
         internal = true;
         default = lib.genAttrs cfg.dirs pluginSpec;
         description = "What plugin-wire merges into each dir's settings.json, by dir (for tests).";
+      };
+    };
+
+    atlasMcp = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Add atlas's read-only host tools (the stdio MCP server `atlas`, `atlas mcp serve`; olympus-os W11) to
+          Claude Code: `.mcpServers.atlas` in each dir's user-scope `.claude.json` and the allow rule `mcp__atlas` in
+          its settings.json. Off: an `atlas` entry equal to the one this option writes and the `mcp__atlas` rule are
+          removed; a hand-made entry stays. Running Claude Code sessions keep their old config until restarted.
+        '';
+      };
+      command = lib.mkOption {
+        type = lib.types.str;
+        default = "/usr/local/bin/atlas";
+        description = "Absolute path of atlas: the service-installed one, never the brew atlas first in PATH.";
+      };
+      dirs = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = cfg.dirs;
+        defaultText = lib.literalMD "`dirs`";
+        description = "Claude config dirs that get (or lose) the `atlas` server, relative to the home directory.";
+      };
+      entry = lib.mkOption {
+        type = lib.types.nullOr lib.types.attrs;
+        readOnly = true;
+        internal = true;
+        default = if acfg.enable then atlasEntry else null;
+        description = "The `.mcpServers.atlas` entry written when enabled, else null (for tests).";
       };
     };
 
@@ -366,6 +420,20 @@ in
           if autoMode == null then "-" else "${autoModeJson}"
         } ${lib.optionalString (cfg.settings.extra != { }) "--set ${extraJson}"} ${
           lib.concatMapStringsSep " " (dir: lib.escapeShellArg "${home}/${dir}/settings.json") cfg.dirs
+        } || true
+      ''
+    );
+
+    # atlas MCP server (olympus-os W11): enable writes the entry and allow rule; disable removes only what this
+    # option would have written. Fail-soft and idempotent like the other wiring; a no-op when nothing is there.
+    home.activation.claudeAtlasMcp = lib.mkIf (acfg.dirs != [ ]) (
+      lib.hm.dag.entryAfter [ "writeBoundary" "agentHostDirs" ] ''
+        run ${atlasMcpWire}/bin/atlas-mcp-wire ${
+          if acfg.enable then "enable" else "disable"
+        } ${atlasEntryJson} ${
+          lib.concatMapStringsSep " " (
+            dir: "${lib.escapeShellArg (claudeJsonOf dir)} ${lib.escapeShellArg "${home}/${dir}/settings.json"}"
+          ) acfg.dirs
         } || true
       ''
     );
