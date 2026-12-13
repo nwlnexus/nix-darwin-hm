@@ -31,6 +31,13 @@ if [ -z "${GH_TOKEN:-}" ] && [ -n "${MEMORY_COMPILE_SECRETS_FILE:-}" ] && [ -r "
   unset GITHUB_PERSONAL_ACCESS_TOKEN
 fi
 
+# Headless Claude runs use the account's long-lived token when nix configured one (memory-compile.nix); without the
+# file they fall back to the /login credentials in CLAUDE_CONFIG_DIR.
+if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -n "${CLAUDE_OAUTH_TOKEN_FILE:-}" ] && [ -r "$CLAUDE_OAUTH_TOKEN_FILE" ]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '\r\n' < "$CLAUDE_OAUTH_TOKEN_FILE")"
+  export CLAUDE_CODE_OAUTH_TOKEN
+fi
+
 if ! git -C "$MEMORY_COMPILE_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   mkdir -p "$(dirname "$MEMORY_COMPILE_DIR")"
   git clone --quiet "$SECOND_BRAIN_REPO" "$MEMORY_COMPILE_DIR"

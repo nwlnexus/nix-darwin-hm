@@ -30,6 +30,10 @@ let
   acct = config.d.agentHost.defaultAccount;
   # Same environment as the claude-<acct> launchers (services.nix): the session vars, the account's .env and
   # GH_TOKEN from its GitHub token. A unit gets no login shell, so without this `gh` is logged out.
+  # Unlike the launchers, a job also gets the account's long-lived Claude token (d.agentHost.accounts.<acct>
+  # .claudeOauthToken) when one is configured: these runs are headless (no Remote Control, no claude.ai
+  # connectors), and the token keeps them working when the /login session lapses. No token file: /login as before.
+  tokenFile = config.d.agentHost.claudeOauthTokenFiles.${acct} or null;
   withAccountEnv = pkgs.writeShellScript "agent-job-env" ''
     sessionVars=${lib.escapeShellArg "${home}/.nix-profile/etc/profile.d/hm-session-vars.sh"}
     envFile=${lib.escapeShellArg "${config.d.agentHost.accounts.${acct}.root}/.env"}
@@ -37,6 +41,13 @@ let
     if [ -f "$envFile" ]; then set -a; . "$envFile"; set +a; fi
     if [ -n "''${GITHUB_PERSONAL_ACCESS_TOKEN:-}" ]; then export GH_TOKEN="$GITHUB_PERSONAL_ACCESS_TOKEN"; fi
     export CLAUDE_CONFIG_DIR=${lib.escapeShellArg "${home}/.claude-${acct}"}
+    ${lib.optionalString (tokenFile != null) ''
+      tokenFile=${lib.escapeShellArg tokenFile}
+      if [ -r "$tokenFile" ]; then
+        CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '\r\n' < "$tokenFile")"
+        export CLAUDE_CODE_OAUTH_TOKEN
+      fi
+    ''}
     exec "$@"
   '';
 in

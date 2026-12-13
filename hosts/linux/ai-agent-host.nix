@@ -32,7 +32,13 @@
       d.agentHost = {
         enable = true;
         accounts = {
-          personal.root = "${config.home.homeDirectory}/projects/personal";
+          personal = {
+            root = "${config.home.homeDirectory}/projects/personal";
+            # Long-lived `claude setup-token` token (Dev/ai-agent-host-claude-token, one year from 2026-12-13) for the
+            # headless runs only: goal runner, readout, memory compile, `claude-token`. Remote Control and
+            # interactive sessions stay on /login (the token can't do Remote Control or claude.ai connectors).
+            claudeOauthToken.source = "op://Dev/s6hlega2p2kpssabblaxqz52s4/credential";
+          };
         };
       };
 
