@@ -12,7 +12,7 @@
 # The App key is root-only and never reaches the runner user. Configuration comes from the environment (set by the
 # LaunchDaemon): CI_ORG CI_GROUP CI_LABELS CI_APP_ID_FILE CI_INSTALLATION_ID_FILE CI_PRIVATE_KEY_FILE CI_USER
 # CI_WORK_DIR CI_RUNNER_DIR CI_NICE CI_PF_ANCHOR CI_PF_RULES (empty: isolation off) CI_LOG_FILE CI_STATE_FILE (empty: no
-# state). The state file (root-only key=value lines: last_wipe_ok, last_wipe_timestamp, last_registration_timestamp)
+# state) CI_MAX_IDLE (seconds a registration may wait for a job before it is recycled; 0: never). The state file (root-only key=value lines: last_wipe_ok, last_wipe_timestamp, last_registration_timestamp)
 # is read by the health heartbeat (scripts/server/ci-runner-heartbeat.sh, olympus-sdk #392); it never holds a secret.
 set -euo pipefail
 umask 077
@@ -20,9 +20,13 @@ umask 077
 : "${CI_ORG:?}" "${CI_GROUP:?}" "${CI_LABELS:?}" "${CI_APP_ID_FILE:?}" "${CI_INSTALLATION_ID_FILE:?}"
 : "${CI_PRIVATE_KEY_FILE:?}" "${CI_USER:?}" "${CI_WORK_DIR:?}" "${CI_RUNNER_DIR:?}" "${CI_NICE:=10}"
 : "${CI_PF_ANCHOR:=com.apple/400.olympus-ci-runner}" "${CI_PF_RULES:=}" "${CI_LOG_FILE:=}" "${CI_STATE_FILE:=}"
+: "${CI_MAX_IDLE:=21600}"
 
 backoff_start=30
 backoff_cap=300
+# How often the loop looks at a registered runner while it waits for it, and how soon a failed recycle is retried.
+poll_interval=60
+recycle_retry=300
 job_path=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 child=""
 
@@ -86,12 +90,18 @@ gh_api() {
   printf 'header = "Authorization: Bearer %s"\n' "$bearer" | curl "${args[@]}" "https://api.github.com$path"
 }
 
-# Prints the base64 JIT config for a new runner; all progress goes to stderr.
-get_jit_config() {
-  local jwt token installation group_id name host body labels resp
+# Prints a fresh installation access token.
+installation_token() {
+  local jwt installation
   jwt=$(mint_jwt)
   installation=$(tr -d '[:space:]' <"$CI_INSTALLATION_ID_FILE")
-  token=$(gh_api POST "/app/installations/$installation/access_tokens" "$jwt" | jq -er .token)
+  gh_api POST "/app/installations/$installation/access_tokens" "$jwt" | jq -er .token
+}
+
+# Prints "<runner id> <base64 JIT config>" for a new runner; all progress goes to stderr.
+get_jit_config() {
+  local token group_id name host body labels resp id
+  token=$(installation_token)
   group_id=$(gh_api GET "/orgs/$CI_ORG/actions/runner-groups?per_page=100" "$token" |
     jq -er --arg g "$CI_GROUP" '.runner_groups[] | select(.name == $g) | .id' | head -n 1)
   host=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
@@ -100,8 +110,34 @@ get_jit_config() {
   body=$(jq -nc --arg name "$name" --argjson gid "$group_id" --argjson labels "$labels" \
     '{name: $name, runner_group_id: $gid, labels: $labels, work_folder: "_work"}')
   resp=$(gh_api POST "/orgs/$CI_ORG/actions/runners/generate-jitconfig" "$token" "$body")
-  log "registered runner $name in group $CI_GROUP" >&2
-  printf '%s' "$resp" | jq -er .encoded_jit_config
+  id=$(printf '%s' "$resp" | jq -er '.runner.id')
+  log "registered runner $name (id $id) in group $CI_GROUP" >&2
+  printf '%s %s' "$id" "$(printf '%s' "$resp" | jq -er .encoded_jit_config)"
+}
+
+# job_running UID: a job is in progress (the runner starts a Runner.Worker for each job).
+job_running() {
+  pgrep -U "$1" -f Runner.Worker >/dev/null 2>&1
+}
+
+# recycle_idle ID UID: deregister runner ID if it is idle, so the loop wipes and registers afresh; then stop the
+# runner user's processes (the listener of a deleted runner has nothing to wait for). An idle registration otherwise
+# stays for days, and what macOS writes into the idle home (contactsd, for one) only shows at the wipe after the next
+# job, while a release waits (olympus-sdk#1275). Never touches a busy runner: no Runner.Worker locally, GitHub says
+# not busy, and GitHub refuses to delete a runner that is running a job. Fails (nothing changed) otherwise.
+recycle_idle() {
+  local id=$1 uid=$2 token busy
+  job_running "$uid" && return 1
+  token=$(installation_token) || return 1
+  busy=$(gh_api GET "/orgs/$CI_ORG/actions/runners/$id" "$token" | jq -er '.busy') || return 1
+  [ "$busy" = false ] || return 1
+  job_running "$uid" && return 1
+  gh_api DELETE "/orgs/$CI_ORG/actions/runners/$id" "$token" >/dev/null || return 1
+  if job_running "$uid"; then
+    log "recycle: a job started as runner $id was deleted; leaving it to finish"
+    return 0
+  fi
+  pkill -TERM -U "$uid" 2>/dev/null || true
 }
 
 # Paths under the runner user's home and DARWIN_USER_* dirs that macOS keeps out of root's reach (TCC: app containers
@@ -127,6 +163,42 @@ has_sunlnk() {
 # no_files DIR: DIR holds directories only (nothing a job could leave behind).
 no_files() {
   [ -z "$(find "$1" -mindepth 1 ! -type d -print -quit 2>/dev/null)" ]
+}
+
+# The Contacts preferences placeholder (olympus-sdk#1275). A daily macOS maintenance task (dasd, run for every user
+# with a launchd domain, so for the idle runner user too) starts contactsd, whose preferences go through cfprefsd to
+# ~/Library/Preferences/com.apple.AddressBook.plist. macOS guards that path (Contacts privacy): root without Full Disk
+# Access can neither remove nor create anything there, so such a file stops every later wipe. Activation (which runs
+# with Full Disk Access when the switch is run from a remote or local admin shell) puts an empty root-owned folder
+# there instead: cfprefsd cannot replace a folder with a file, and the runner user cannot write into it. The wipe
+# cannot remove the placeholder either; it keeps it when it is exactly that (see placeholder_ok).
+contacts_placeholder_rel=Library/Preferences/com.apple.AddressBook.plist
+
+# placeholder_ok PATH: PATH is the Contacts placeholder as activation made it: a real folder (not a link) owned by
+# root:wheel, mode 0755, without an allow ACL, and empty. Its contents cannot be listed without Full Disk Access, so
+# emptiness comes from the link count (an APFS folder counts its entries: 2 means none).
+placeholder_ok() {
+  local p=$1
+  case "$p" in */"$contacts_placeholder_rel") ;; *) return 1 ;; esac
+  [ -d "$p" ] && [ ! -L "$p" ] || return 1
+  [ "$(owner_mode_links "$p")" = "root:wheel 755 2" ] || return 1
+  ! acl_allows "$p"
+}
+
+# owner_mode_links PATH: "<owner>:<group> <mode> <links>" of PATH itself (macOS stat).
+owner_mode_links() {
+  /usr/bin/stat -f '%Su:%Sg %Lp %l' "$1" 2>/dev/null
+}
+
+# prefs_no_files DIR: DIR (a ~/Library/Preferences) holds folders only, the Contacts placeholder (when it passes
+# placeholder_ok) not descended into; fails when DIR cannot be fully listed.
+prefs_no_files() {
+  local d=$1 ph="$1/com.apple.AddressBook.plist" out
+  if [ -e "$ph" ] || [ -L "$ph" ]; then
+    placeholder_ok "$ph" || return 1
+  fi
+  out=$(find "$d" -mindepth 1 '(' -path "$ph" -prune ')' -o ! -type d -print -quit 2>/dev/null) || return 1
+  [ -z "$out" ]
 }
 
 # The runner user's uid and every group it is in; set by wipe() before it empties anything (see not_runners).
@@ -173,18 +245,25 @@ not_runners() {
   return 0
 }
 
-# leftover_ok PATH: a path the wipe may leave: a TCC-protected container path; a file-free folder macOS recreates or
+# leftover_ok PATH: a path the wipe may leave: a TCC-protected container path; the Contacts placeholder; a file-free folder macOS recreates or
 # pins (cfprefsd's ~/Library/Preferences, T/TemporaryItems on data-hub, sunlnk folders such as T/com.apple.trustd,
 # seen on the minis); a tree no job can have written (not_runners); or a folder whose every entry is one of those.
 # Every leftover it accepts goes to `kept` and every one it refuses to `refused` (the deepest paths, for the log).
 leftover_ok() {
   local p=$1 c n=0 rc=0
-  if tcc_protected "$p"; then
+  if tcc_protected "$p" || placeholder_ok "$p"; then
     kept+=("$p")
     return 0
   fi
   if [ -d "$p" ] && [ ! -L "$p" ]; then
-    case "$p" in */Library/Preferences | */T/TemporaryItems)
+    case "$p" in
+    */Library/Preferences)
+      if prefs_no_files "$p"; then
+        kept+=("$p")
+        return 0
+      fi
+      ;;
+    */T/TemporaryItems)
       if no_files "$p"; then
         kept+=("$p")
         return 0
@@ -351,6 +430,9 @@ wipe() {
     rc=1
   fi
   empty_dir "$home" || rc=1
+  if ! placeholder_ok "$home/$contacts_placeholder_rel"; then
+    log "wipe: no Contacts placeholder at $home/$contacts_placeholder_rel; contactsd can leave a file there the wipe cannot remove (a switch run with Full Disk Access makes it)"
+  fi
   find /private/tmp /private/var/tmp /Users/Shared -xdev -maxdepth 1 -user "$uid" -exec rm -rf {} + 2>/dev/null || true
   if [ -n "$(find /private/tmp /private/var/tmp /Users/Shared -xdev -maxdepth 1 -user "$uid" -print -quit 2>/dev/null)" ]; then
     log "wipe: files of $CI_USER remain in the shared tmp directories"
@@ -473,6 +555,8 @@ while :; do
     backoff "could not get a JIT config"
     continue
   fi
+  runner_id=${jit%% *}
+  jit=${jit#* }
   state_set last_registration_timestamp "$(date +%s)"
   stage_runner
   started=$(date +%s)
@@ -482,6 +566,25 @@ while :; do
     /bin/sh -c "cd '$CI_WORK_DIR/runner' && exec nice -n '$CI_NICE' ./run.sh" &
   child=$!
   unset jit
+  # Wait for the runner; once it has been registered CI_MAX_IDLE seconds without a job, recycle it (recycle_idle).
+  uid=$(id -u "$CI_USER")
+  next_recycle=$((started + CI_MAX_IDLE))
+  while kill -0 "$child" 2>/dev/null; do
+    # In the background so that TERM (on_term) is handled at once, not after the sleep.
+    sleep "$poll_interval" &
+    wait "$!" || true
+    if [ "$CI_MAX_IDLE" -gt 0 ] && [ "$(date +%s)" -ge "$next_recycle" ] && kill -0 "$child" 2>/dev/null; then
+      if job_running "$uid"; then
+        next_recycle=$(($(date +%s) + recycle_retry))
+      elif recycle_idle "$runner_id" "$uid"; then
+        log "recycle: runner $runner_id idle for $(($(date +%s) - started))s; deregistered it for a fresh wipe"
+        next_recycle=$((started + 1000000000))
+      else
+        log "recycle: could not deregister idle runner $runner_id; retrying in ${recycle_retry}s"
+        next_recycle=$(($(date +%s) + recycle_retry))
+      fi
+    fi
+  done
   status=0
   wait "$child" || status=$?
   child=""

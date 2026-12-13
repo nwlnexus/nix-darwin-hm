@@ -195,5 +195,50 @@ out=$(CI_ORG=o CI_GROUP=g CI_LABELS=l CI_APP_ID_FILE=/x CI_INSTALLATION_ID_FILE=
   CI_WORK_DIR=/x CI_RUNNER_DIR=/x bash -c 'source "$1"; acl_allows "$2" && echo allows || echo none' _ "$script" "$tmp/no-such-path")
 [ "$out" = allows ] && ok "an unlistable path counts as allowing" || bad "an unlistable path counts as allowing ($out)"
 
+# 15. The Contacts placeholder (olympus-sdk#1275): an empty root-owned folder at
+# ~/Library/Preferences/com.apple.AddressBook.plist that root cannot list or remove without Full Disk Access. Here an
+# unlistable folder stands in for it and owner_mode_links is stubbed to what macOS stat reports (PH_STAT).
+# wipe_home_ph STAT HOME RUNNER_UID: wipe_home with the stub.
+wipe_home_ph() {
+  local st=$1
+  shift
+  PH_STAT=$st loop_fns 'owner_mode_links() { printf "%s" "$PH_STAT"; }
+    h=$1; runner_uid=$2; runner_gids=(); empty_dir "$h" 2>&1' "$@"
+}
+# placeholder DIR: an unlistable, unremovable folder at DIR (a file inside, mode 0000).
+placeholder() { mkdir -p "$1" && printf x >"$1/f" && chmod 0000 "$1"; }
+h="$tmp/15a/home"
+placeholder "$h/Library/Preferences/com.apple.AddressBook.plist"
+printf x >"$h/Library/Preferences/com.apple.contactsd.plist"
+out=$(wipe_home_ph "root:wheel 755 2" "$h" "$me")
+rc=$?
+[ "$rc" -eq 0 ] && has "$out" "left OS-protected or not the runner's: $h/Library/Preferences" && ok "placeholder: kept and logged" ||
+  bad "placeholder: kept and logged ($out)"
+[ ! -e "$h/Library/Preferences/com.apple.contactsd.plist" ] && ok "placeholder: the rest of Preferences goes" ||
+  bad "placeholder: the rest of Preferences goes"
+out=$(wipe_home_ph "_ghrunner:_ghrunner 755 2" "$h" "$me")
+[ $? -ne 0 ] && has "$out" "could not remove: $h/Library/Preferences/com.apple.AddressBook.plist" &&
+  ok "placeholder owned by the runner: refused" || bad "placeholder owned by the runner: refused ($out)"
+out=$(wipe_home_ph "root:wheel 755 3" "$h" "$me")
+[ $? -ne 0 ] && ok "placeholder with an entry in it: refused" || bad "placeholder with an entry in it: refused ($out)"
+out=$(wipe_home_ph "root:wheel 777 2" "$h" "$me")
+[ $? -ne 0 ] && ok "placeholder writable by others: refused" || bad "placeholder writable by others: refused ($out)"
+out=$(PH_STAT="root:wheel 755 2" loop_fns 'owner_mode_links() { printf "%s" "$PH_STAT"; }
+  p=$1; acl_allows() { [ "$1" = "$p" ]; }; placeholder_ok "$p" && echo ok || echo refused' \
+  "$h/Library/Preferences/com.apple.AddressBook.plist")
+[ "$out" = refused ] && ok "placeholder with an allow ACL: refused" || bad "placeholder with an allow ACL: refused ($out)"
+h="$tmp/15b/home"
+placeholder "$h/Library/Preferences/com.apple.Other.plist"
+out=$(wipe_home_ph "root:wheel 755 2" "$h" "$me")
+[ $? -ne 0 ] && has "$out" "com.apple.Other.plist" && ok "the same folder under another name: refused" ||
+  bad "the same folder under another name: refused ($out)"
+h="$tmp/15c/home"
+placeholder "$h/Library/Preferences/com.apple.AddressBook.plist"
+stuck "$h/Library/Preferences/Stuck"
+out=$(wipe_home_ph "root:wheel 755 2" "$h" "$me")
+[ $? -ne 0 ] && has "$out" "$h/Library/Preferences/Stuck" && ok "placeholder does not cover a runner file beside it" ||
+  bad "placeholder does not cover a runner file beside it ($out)"
+chmod -R u+rwx "$tmp/15a" "$tmp/15b" "$tmp/15c" 2>/dev/null
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
