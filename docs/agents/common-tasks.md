@@ -44,6 +44,10 @@ Finally, **import the new file** in `home/apps/default.nix` or `home/cli/default
 }
 ```
 
+### Ansible (workstations)
+
+`home/cli/ansible.nix` declares ansible (ansible-core plus the community collections, `passlib`, Python pinned to 3.13) and `ansible-lint` on personal Macs; `d.cli.ansible.enable` overrides it. It is off on work-only hosts, servers and Linux agent hosts (those run `uvx --from ansible-core`). After the first switch, remove the old pipx venv by hand: `pipx uninstall ansible` (or `rm -rf ~/.local/pipx/venvs/ansible` and the stale `~/.local/bin/ansible*` links), so `~/.local/bin` no longer shadows the nix copy. Bump the pinned Python only once ansible-core supports it.
+
 ### System-Level Packages
 
 For packages available to all users, add to `environment.systemPackages`:

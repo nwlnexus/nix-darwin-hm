@@ -6,6 +6,7 @@
     ./starship
 
     ./android.nix
+    ./ansible.nix
     ./atuin.nix
     ./fzf.nix
     ./gh.nix
