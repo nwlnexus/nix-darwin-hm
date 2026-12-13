@@ -64,6 +64,7 @@ in
   testOtherSecretsKept = {
     expr = lib.attrNames hm.op-secrets.secrets;
     expected = [
+      "claude-oauth-token-personal"
       "github-personal"
       "gitlab-work"
       "op-connect-env"

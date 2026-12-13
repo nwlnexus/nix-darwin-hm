@@ -16,6 +16,37 @@ let
   claudeDir = acct: "${home}/.claude-${acct}";
   codexDir = acct: "${home}/.codex-${acct}";
   accts = lib.attrNames cfg.accounts;
+
+  # Accounts with a long-lived `claude setup-token` token, and where op-secrets writes it: inside the account's
+  # 0700 config dir, never in the tree's .env (that file feeds the Remote Control service and every direnv shell,
+  # and the token would override their /login credentials).
+  tokenAccts = lib.filter (a: cfg.accounts.${a}.claudeOauthToken != null) accts;
+  tokenFile = acct: "${claudeDir acct}/oauth-token";
+
+  # claude-token: run the native claude with CLAUDE_CODE_OAUTH_TOKEN from the current account's token file, for
+  # scripted/headless use (`claude-token -p ...`). The account follows CLAUDE_CONFIG_DIR (the zsh prompt hook sets
+  # it from $PWD). Plain `claude` stays on /login so Remote Control and claude.ai connectors keep working.
+  claudeToken = pkgs.writeShellScriptBin "claude-token" ''
+    dir="''${CLAUDE_CONFIG_DIR:-${claudeDir cfg.defaultAccount}}"
+    case "$dir" in
+    ${
+      lib.concatMapStrings (acct: ''
+        ${lib.escapeShellArg (claudeDir acct)}) f=${lib.escapeShellArg (tokenFile acct)} ;;
+      '') tokenAccts
+    }  *)
+        echo "claude-token: no long-lived token is configured for $dir" >&2
+        exit 1
+        ;;
+    esac
+    if [ ! -r "$f" ]; then
+      echo "claude-token: $f is missing (has op-secrets run since the token was added?)" >&2
+      exit 1
+    fi
+    export CLAUDE_CONFIG_DIR="$dir"
+    CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '\r\n' < "$f")"
+    export CLAUDE_CODE_OAUTH_TOKEN
+    exec ${lib.escapeShellArg "${home}/.local/bin/claude"} "$@"
+  '';
 in
 {
   imports = [
@@ -44,6 +75,30 @@ in
               type = lib.types.str;
               description = "Project tree this account works in (Remote Control working directory).";
             };
+            claudeOauthToken = lib.mkOption {
+              type = lib.types.nullOr (
+                lib.types.submodule {
+                  options = {
+                    source = lib.mkOption {
+                      type = lib.types.str;
+                      example = "op://Dev/<item-id>/credential";
+                      description = "1Password reference of the token from `claude setup-token`.";
+                    };
+                    opAccount = lib.mkOption {
+                      type = lib.types.str;
+                      default = "my.1password.com";
+                      description = "1Password account op-secrets reads the token from.";
+                    };
+                  };
+                }
+              );
+              default = null;
+              description = ''
+                Long-lived `claude setup-token` token for this account's headless runs (the scheduled agent jobs,
+                the memory compile and `claude-token`). Remote Control and claude.ai connectors cannot use such a
+                token, so the Remote Control service and interactive sessions keep the /login credentials.
+              '';
+            };
             remoteControl = {
               claude = lib.mkOption {
                 type = lib.types.bool;
@@ -66,6 +121,13 @@ in
       type = lib.types.bool;
       default = true;
       description = "Write the gitnexus MCP entry and mirror the gitnexus-* skills into every account dir.";
+    };
+
+    claudeOauthTokenFiles = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      readOnly = true;
+      internal = true;
+      description = "Account -> file holding its long-lived Claude token, for accounts that set claudeOauthToken.";
     };
 
     agentPath = lib.mkOption {
@@ -98,6 +160,23 @@ in
         message = "d.agentHost.defaultAccount must name an entry in d.agentHost.accounts";
       }
     ];
+
+    d.agentHost.claudeOauthTokenFiles = lib.genAttrs tokenAccts tokenFile;
+
+    d.apps.onepassword.extraSecrets = lib.listToAttrs (
+      map (
+        acct:
+        lib.nameValuePair "claude-oauth-token-${acct}" {
+          type = "field";
+          account = cfg.accounts.${acct}.claudeOauthToken.opAccount;
+          inherit (cfg.accounts.${acct}.claudeOauthToken) source;
+          dest = tokenFile acct;
+          mode = "0600";
+        }
+      ) tokenAccts
+    );
+
+    home.packages = lib.optional (tokenAccts != [ ]) claudeToken;
 
     home.sessionVariables = {
       CLAUDE_CONFIG_DIR = claudeDir cfg.defaultAccount;

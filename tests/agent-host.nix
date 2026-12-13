@@ -476,4 +476,39 @@ in
         false
       ];
     };
+  # Long-lived Claude token (setup-token) for headless runs only: its own 0600 file in the account dir, the
+  # claude-token wrapper, the memory compile; never the tree .env the Remote Control service and shells read.
+  testClaudeOauthToken = {
+    expr =
+      let
+        sec = hm.op-secrets.secrets.claude-oauth-token-personal;
+        mc = svc.memory-compile.Service.Environment;
+      in
+      [
+        sec.type
+        sec.source
+        sec.account
+        sec.dest
+        sec.mode
+        (sec.serviceAccountTokenCommand != null)
+        hm.d.agentHost.claudeOauthTokenFiles
+        (lib.elem "claude-token" pkgNames)
+        (lib.hasInfix "CLAUDE_OAUTH_TOKEN_FILE=${h}/.claude-personal/oauth-token" (str mc))
+        (lib.hasInfix "OAUTH" (builtins.readFile ../home/secrets/personal-env.tpl))
+        (lib.hasInfix "OAUTH" (str svc.claude-rc-personal.Service.ExecStart))
+      ];
+    expected = [
+      "field"
+      "op://Dev/s6hlega2p2kpssabblaxqz52s4/credential"
+      "my.1password.com"
+      "${h}/.claude-personal/oauth-token"
+      "0600"
+      true
+      { personal = "${h}/.claude-personal/oauth-token"; }
+      true
+      true
+      false
+      false
+    ];
+  };
 }
