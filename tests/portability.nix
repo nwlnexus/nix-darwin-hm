@@ -66,7 +66,6 @@ in
     expected = [
       "claude-oauth-token-personal"
       "github-personal"
-      "gitlab-work"
       "op-connect-env"
       "personal-env"
     ];
