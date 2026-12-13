@@ -129,7 +129,8 @@ recycle_idle() {
   local id=$1 uid=$2 token busy
   job_running "$uid" && return 1
   token=$(installation_token) || return 1
-  busy=$(gh_api GET "/orgs/$CI_ORG/actions/runners/$id" "$token" | jq -er '.busy') || return 1
+  # Not `jq -e`: it exits 1 when the result is false, which is exactly the idle case (a missing field reads null).
+  busy=$(gh_api GET "/orgs/$CI_ORG/actions/runners/$id" "$token" | jq -r '.busy | tostring') || return 1
   [ "$busy" = false ] || return 1
   job_running "$uid" && return 1
   gh_api DELETE "/orgs/$CI_ORG/actions/runners/$id" "$token" >/dev/null || return 1

@@ -240,5 +240,34 @@ out=$(wipe_home_ph "root:wheel 755 2" "$h" "$me")
   bad "placeholder does not cover a runner file beside it ($out)"
 chmod -R u+rwx "$tmp/15a" "$tmp/15b" "$tmp/15c" 2>/dev/null
 
+# recycle_idle (olympus-sdk#1275): the idle recycle deregisters only a runner that GitHub reports not busy and that
+# has no local Runner.Worker. API calls, the token and pkill are stubbed; calls are recorded in a file.
+# Call as: GET_BODY=<json or empty for a failed GET> WORKER=yes|no CALLS=<file> recycle
+recycle() {
+  : >"$CALLS"
+  loop_fns '
+    installation_token() { echo tok; }
+    job_running() { [ "$WORKER" = yes ]; }
+    pkill() { :; }
+    gh_api() { echo "$1 $2" >>"$CALLS"; case "$1" in GET) [ -n "$GET_BODY" ] && printf "%s" "$GET_BODY" || return 22 ;; DELETE) return 0 ;; esac; }
+    recycle_idle 42 "$(id -u)" && echo RC=0 || echo RC=1
+    cat "$CALLS"' 2>&1
+}
+out=$(GET_BODY='{"id":42,"busy":false}' WORKER=no CALLS="$tmp/recycle.calls" recycle)
+has "$out" "RC=0" && has "$out" "DELETE /orgs/o/actions/runners/42" && ok "recycle: an idle runner (busy false) is deregistered" ||
+  bad "recycle: an idle runner (busy false) is deregistered ($out)"
+out=$(GET_BODY='{"id":42,"busy":true}' WORKER=no CALLS="$tmp/recycle.calls" recycle)
+has "$out" "RC=1" && ! has "$out" "DELETE" && ok "recycle: a busy runner is left alone" ||
+  bad "recycle: a busy runner is left alone ($out)"
+out=$(GET_BODY='{"message":"Not Found"}' WORKER=no CALLS="$tmp/recycle.calls" recycle)
+has "$out" "RC=1" && ! has "$out" "DELETE" && ok "recycle: no busy field (API error body) is not idle" ||
+  bad "recycle: no busy field (API error body) is not idle ($out)"
+out=$(GET_BODY='' WORKER=no CALLS="$tmp/recycle.calls" recycle)
+has "$out" "RC=1" && ! has "$out" "DELETE" && ok "recycle: a failed GET deregisters nothing" ||
+  bad "recycle: a failed GET deregisters nothing ($out)"
+out=$(GET_BODY='{"id":42,"busy":false}' WORKER=yes CALLS="$tmp/recycle.calls" recycle)
+has "$out" "RC=1" && ! has "$out" "DELETE" && ok "recycle: a local Runner.Worker blocks it" ||
+  bad "recycle: a local Runner.Worker blocks it ($out)"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
