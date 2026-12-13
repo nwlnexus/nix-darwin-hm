@@ -28,8 +28,19 @@ in
     expr = (hmOf "mmini-01").d.cli.ansible.enable;
     expected = false;
   };
-  testAnsibleNotOnLinuxAgentHost = {
+  # ai-agent-host opts in (hosts/linux/ai-agent-host.nix).
+  testAnsibleOnLinuxAgentHost = {
     expr = flake.homeConfigurations."${user}@ai-agent-host".config.d.cli.ansible.enable;
-    expected = false;
+    expected = true;
+  };
+  # The env must list ansible-core itself, or `ansible` is missing from PATH (withPackages links only the
+  # listed packages' bin/); NWL-MBM2 got ansible-lint but no ansible before this.
+  testAnsibleCoreLinked = {
+    expr =
+      let
+        env = lib.findFirst (p: lib.hasPrefix "python3-3.13" (p.name or "")) null mac.home.packages;
+      in
+      lib.any (p: lib.hasPrefix "python3.13-ansible-core-" (p.name or "")) env.paths;
+    expected = true;
   };
 }

@@ -29,6 +29,10 @@
         ];
       };
 
+      # Declared ansible (home/cli/ansible.nix) for the owner's and agents' ansible runs here, instead of
+      # `uvx --from ansible-core` per call; keep OP_* set, the plays read 1Password through it.
+      d.cli.ansible.enable = true;
+
       d.agentHost = {
         enable = true;
         accounts = {
