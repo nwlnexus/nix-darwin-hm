@@ -273,7 +273,7 @@ in
     ];
   };
 
-  # No atlas brew / olympus tap / obsidian cask on a work-only host; the control Mac keeps them.
+  # No atlas brew / olympus tap / obsidian or antigravity-cli cask on a work-only host; the control Mac keeps them.
   testWorkOnlyNoAtlasObsidian = {
     expr =
       let
@@ -282,6 +282,7 @@ in
         has = c: [
           (lib.elem "nwlnexus/olympus/atlas" (map (b: b.name) c.brews))
           (lib.elem "obsidian" (map (k: k.name) c.casks))
+          (lib.elem "antigravity-cli" (map (k: k.name) c.casks))
           (lib.hasInfix "nwlnexus/olympus" (
             c.extraConfig + lib.concatStringsSep "\n" (map (t: t.name) c.taps)
           ))
@@ -296,8 +297,10 @@ in
         false
         false
         false
+        false
       ];
       control = [
+        true
         true
         true
         true

@@ -101,6 +101,7 @@ in
     expr =
       let
         gui = [
+          "antigravity-cli"
           "iterm2"
           "obsidian"
           "sublime-text"
@@ -115,6 +116,7 @@ in
       server = [ ];
       control = [
         "1password@beta"
+        "antigravity-cli"
         "iterm2"
         "obsidian"
         "sublime-text"

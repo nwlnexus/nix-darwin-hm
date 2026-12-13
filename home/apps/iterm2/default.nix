@@ -40,6 +40,13 @@ let
     "Visual Bell" = false;
     "Flashing Bell" = false;
 
+    # Rich tabs: each tab shows its directory, job and whether Claude Code is
+    # working or waiting. Declared here because this dynamic profile is a
+    # read-only nix-store file, so iTerm2's "Turn On" (which writes the profile
+    # back) fails. Once any profile has it on, iTerm2 stops offering the intro.
+    # Layout and line settings stay at iTerm2's defaults.
+    "Show Rich Tab Content" = true;
+
     # Send the CSI u sequence (ESC [13;2u) for Shift+Enter so Claude Code
     # inserts a newline instead of submitting. Key "0xd-0x20000" = Return
     # (0xd) + Shift (0x20000); Action 10 = "Send Escape Sequence" with Text
