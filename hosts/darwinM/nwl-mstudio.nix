@@ -43,6 +43,8 @@ in
           # /olympus-memory:setup writes ~/.config/memory (key field `nwl-mstudio-default` in the
           # 1Password item memory-gateway-keys, vault Dev).
           d.claudeHarness.plugins.private.enable = true;
+          # The atlas MCP server (olympus-os W11): read-only host tools for Claude Code.
+          d.claudeHarness.atlasMcp.enable = true;
         };
     };
   };

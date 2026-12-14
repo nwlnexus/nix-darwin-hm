@@ -74,6 +74,7 @@ let
   telData = c: c.home.activation.claudeTelemetry.data or "";
   # atlas MCP server (olympus-os W11): off by default; on through extendModules only.
   atlasData = c: c.home.activation.claudeAtlasMcp.data or "";
+  atlasOffHosts = lib.filter (n: n != "nwl-mstudio") (lib.attrNames flake.darwinConfigurations);
   atlasHost =
     (deployed.extendModules {
       modules = [ { d.claudeHarness.atlasMcp.enable = lib.mkOverride 40 true; } ];
@@ -400,7 +401,8 @@ in
     ];
   };
 
-  # atlas MCP server (olympus-os W11): no host enables it; off, the activation only removes this option's own entry.
+  # atlas MCP server (olympus-os W11): only nwl-mstudio enables it so far (ai-agent-host comes last);
+  # off, the activation only removes this option's own entry.
   testHarnessAtlasMcpOffEverywhere = {
     expr =
       map
@@ -413,7 +415,7 @@ in
         (
           [ host ]
           ++ map (n: flake.darwinConfigurations.${n}.config.home-manager.users.nwilliams-lucas) (
-            lib.attrNames flake.darwinConfigurations
+            atlasOffHosts
           )
         );
     expected = lib.genList (_: [
@@ -421,7 +423,21 @@ in
       null
       true
       false
-    ]) (1 + lib.length (lib.attrNames flake.darwinConfigurations));
+    ]) (1 + lib.length atlasOffHosts);
+  };
+  testHarnessAtlasMcpOnNwlMstudio = {
+    expr =
+      let
+        c = flake.darwinConfigurations.nwl-mstudio.config.home-manager.users.nwilliams-lucas;
+      in
+      [
+        c.d.claudeHarness.atlasMcp.enable
+        (lib.hasInfix " enable " (atlasData c))
+      ];
+    expected = [
+      true
+      true
+    ];
   };
   testHarnessAtlasMcpOnHost = {
     expr = [
