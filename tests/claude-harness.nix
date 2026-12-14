@@ -433,10 +433,12 @@ in
       [
         c.d.claudeHarness.atlasMcp.enable
         (lib.hasInfix " enable " (atlasData c))
+        c.d.claudeHarness.atlasMcp.entry.command
       ];
     expected = [
       true
       true
+      "/opt/homebrew/bin/atlas"
     ];
   };
   testHarnessAtlasMcpOnHost = {
