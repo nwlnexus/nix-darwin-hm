@@ -401,7 +401,7 @@ in
     ];
   };
 
-  # atlas MCP server (olympus-os W11): only nwl-mstudio enables it so far (ai-agent-host comes last);
+  # atlas MCP server (olympus-os W11): nwl-mstudio and ai-agent-host enable it;
   # off, the activation only removes this option's own entry.
   testHarnessAtlasMcpOffEverywhere = {
     expr =
@@ -412,18 +412,23 @@ in
           (lib.hasInfix "/bin/atlas-mcp-wire disable /nix/store/" (atlasData c))
           (lib.hasInfix " enable " (atlasData c))
         ])
-        (
-          [ host ]
-          ++ map (n: flake.darwinConfigurations.${n}.config.home-manager.users.nwilliams-lucas) (
-            atlasOffHosts
-          )
-        );
+        (map (n: flake.darwinConfigurations.${n}.config.home-manager.users.nwilliams-lucas) atlasOffHosts);
     expected = lib.genList (_: [
       false
       null
       true
       false
-    ]) (1 + lib.length atlasOffHosts);
+    ]) (lib.length atlasOffHosts);
+  };
+  testHarnessAtlasMcpOnAiAgentHost = {
+    expr = [
+      host.d.claudeHarness.atlasMcp.enable
+      host.d.claudeHarness.atlasMcp.entry.command
+    ];
+    expected = [
+      true
+      "/usr/local/bin/atlas"
+    ];
   };
   testHarnessAtlasMcpOnNwlMstudio = {
     expr =
