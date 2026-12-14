@@ -259,8 +259,10 @@ in
       };
       command = lib.mkOption {
         type = lib.types.str;
-        default = "/usr/local/bin/atlas";
-        description = "Absolute path of atlas: the service-installed one, never the brew atlas first in PATH.";
+        default =
+          if pkgs.stdenv.hostPlatform.isDarwin then "/opt/homebrew/bin/atlas" else "/usr/local/bin/atlas";
+        defaultText = lib.literalExpression ''"/opt/homebrew/bin/atlas" on macOS (the nwlnexus/olympus tap), else "/usr/local/bin/atlas"'';
+        description = "Absolute path of atlas. On Linux the service-installed one, never a brew atlas first in PATH; on macOS the nwlnexus/olympus brew formula.";
       };
       dirs = lib.mkOption {
         type = lib.types.listOf lib.types.str;
