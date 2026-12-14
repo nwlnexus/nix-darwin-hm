@@ -66,6 +66,8 @@
       # olympus-private marketplace and enables olympus-memory; its /olympus-memory:setup writes ~/.config/memory
       # (key field ai-agent-host-personal of Dev/memory-gateway-keys). ~/.claude stays unwired (owner decision H17).
       d.claudeHarness.plugins.private.enable = true;
+      # The atlas MCP server (olympus-os W11): read-only host tools for Claude Code; enabled last, after the canary and nwl-mstudio.
+      d.claudeHarness.atlasMcp.enable = true;
     };
 
   os = {
