@@ -1,5 +1,7 @@
 # AI Assistant Guide
 
+> Part of **olympus-suite**. Suite-wide rules and the repo map come from the `olympus-suite` plugin (olympus-private marketplace); this file holds only this repo's own rules.
+
 > **Note:** This file is also accessible as `CLAUDE.md` and `GEMINI.md` (symlinks) for compatibility with various AI assistants.
 
 This provides guidance to AI assistants when working with this nix-darwin + Home Manager flake configuration.
@@ -52,13 +54,13 @@ Not loaded every turn: open the matching guide before changing that area.
 - Keep README.md, AGENTS.md and the topic guides current with non-trivial changes; prefer editing existing files; repo-relative paths.
 - `nix fmt` after Nix changes; fix markdown lint; `nix build .#<configuration>` before applying; check `just` for project tasks.
 - CI: `.github/workflows/validate.yml` (required job `validate`) runs `nix fmt -- --fail-on-change`, `just test` and the `just test-*` recipes on GitHub-hosted runners. The repo is public, so CI re-points the private `olympus-sdk` input at `tests/fixtures/olympus-sdk-stub` in its checkout only: never commit that `flake.lock` change, and keep the stub in step with what the tests read from `olympus-sdk`.
-- Merge by labelling the PR `automerge`; `.github/workflows/automerge.yml` squash-merges once the required checks pass (GitHub App credentials: olympus-sdk#576).
+- `.github/workflows/automerge.yml` squash-merges an `automerge`-labelled PR once the required checks pass (GitHub App credentials: olympus-sdk#576).
 
 ## GitNexus index hygiene
 
 The index (`.gitnexus/`, untracked; the TypeScript and shell tooling, not Nix) is kept at HEAD by the `.githooks` `post-commit` / `post-merge` / `post-checkout` / `post-rewrite` hooks (`scripts/git-hooks/gitnexus-refresh.sh`, index-only, log `.gitnexus/refresh.log`). Still behind: `just gitnexus-index`.
 
-- Never run a bare `gitnexus analyze` (or the section's `node .gitnexus/run.cjs analyze`, or its bootstrap hint): it rewrites this file and installs `.claude/skills/gitnexus-*` that duplicate the user-level skills. If one did, `git restore AGENTS.md .claude/skills`, then `just gitnexus-index`.
+- The section's `node .gitnexus/run.cjs analyze` and its bootstrap hint are bare analyzes too: they rewrite this file and install `.claude/skills/gitnexus-*` that duplicate the user-level skills. If one ran, `git restore AGENTS.md .claude/skills`, then `just gitnexus-index`.
 - Fresh clone: the home-manager activation sets `core.hooksPath = .githooks` and bootstraps the index in the background (by hand: `git config core.hooksPath .githooks; just gitnexus-index`).
 - `just gitnexus-refresh-docs` regenerates the section below without volatile counts or skills; only after a gitnexus upgrade, then commit. CLAUDE.md and GEMINI.md are symlinks to this file, so the block exists once. Never hand-edit between the markers.
 

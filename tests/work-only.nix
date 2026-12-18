@@ -126,7 +126,8 @@ in
   };
 
   # Plugins (olympus-sdk#753, design P13): the work account dir declares only the public marketplace and
-  # agent-harness; the private marketplace and olympus-memory never appear (nwl-mstudio, the control, has both).
+  # agent-harness; the private marketplace, olympus-memory and olympus-suite never appear (nwl-mstudio, the control,
+  # has them).
   testWorkOnlyPublicPluginsOnly = {
     expr =
       let
@@ -134,6 +135,7 @@ in
         markers = [
           "olympus-private"
           "olympus-memory"
+          "olympus-suite"
           "memory-hooks"
           "op://Dev/memory-gateway-keys"
         ];
@@ -157,6 +159,7 @@ in
       [
         "olympus-private"
         "olympus-memory"
+        "olympus-suite"
       ]
     ];
   };

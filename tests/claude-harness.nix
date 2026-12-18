@@ -95,7 +95,7 @@ in
     expected = [ ".claude-personal" ];
   };
 
-  # Personal dirs declare both marketplaces and enable both plugins; the old harness hook entries are removed.
+  # Personal dirs declare both marketplaces and enable the public and private plugins; the old harness hook entries are removed.
   testHarnessPluginsHost = {
     expr = spec host;
     expected = {
@@ -104,6 +104,7 @@ in
         enable = {
           "agent-harness@nwlnexus" = true;
           "olympus-memory@olympus-private" = true;
+          "olympus-suite@olympus-private" = true;
         };
         removeHookCommands = [
           "${h}/.claude-personal/hooks/progress-stale.sh"
@@ -124,6 +125,7 @@ in
       {
         "agent-harness@nwlnexus" = true;
         "olympus-memory@olympus-private" = true;
+        "olympus-suite@olympus-private" = true;
       }
     ];
   };

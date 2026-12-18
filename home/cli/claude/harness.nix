@@ -4,7 +4,8 @@
 # marketplace (github nwlnexus/agent-plugins) with `agent-harness` (long-task and gitnexus-no-churn skills, the
 # claim-verifier agent, the session contract as a SessionStart hook, the progress-stale and permission-denied-log
 # hooks). Dirs in `plugins.private.dirs` (personal dirs on hosts that set `plugins.private.enable`) also get the
-# private `olympus-private` marketplace (github nwlnexus/olympus-memory) with `olympus-memory`; a work-only host and
+# private `olympus-private` marketplace (github nwlnexus/olympus-memory) with `olympus-memory` and `olympus-suite`
+# (the suite map and suite-wide rules); a work-only host and
 # any `~/.claude-work` never do. Claude Code clones a declared marketplace and downloads the enabled plugins itself.
 #
 # The same activation takes out what the old nix harness wired from the agent-skills input (hook entries running
@@ -67,7 +68,10 @@ let
       enable = {
         "agent-harness@nwlnexus" = true;
       }
-      // lib.optionalAttrs private { "olympus-memory@olympus-private" = true; };
+      // lib.optionalAttrs private {
+        "olympus-memory@olympus-private" = true;
+        "olympus-suite@olympus-private" = true;
+      };
       removeHookCommands = map (hookPath dir) legacyHooks;
     };
   pluginSpecJson = dir: pkgs.writeText "claude-plugins.json" (builtins.toJSON (pluginSpec dir));
@@ -226,7 +230,7 @@ in
           type = lib.types.bool;
           default = false;
           description = ''
-            Also declare the private `olympus-private` marketplace and enable `olympus-memory` (personal hosts only;
+            Also declare the private `olympus-private` marketplace and enable `olympus-memory` and `olympus-suite` (personal hosts only;
             asserted off on work-only and server hosts).
           '';
         };
@@ -234,7 +238,7 @@ in
           type = lib.types.listOf lib.types.str;
           default = if pcfg.private.enable then lib.filter (d: !(lib.hasSuffix "-work" d)) cfg.dirs else [ ];
           defaultText = lib.literalMD "every dir of `dirs` not ending in `-work` when `private.enable`, else none";
-          description = "Dirs that get the private marketplace and `olympus-memory`.";
+          description = "Dirs that get the private marketplace, `olympus-memory` and `olympus-suite`.";
         };
       };
       spec = lib.mkOption {

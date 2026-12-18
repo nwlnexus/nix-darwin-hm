@@ -18,8 +18,8 @@ let
   );
 in
 {
-  # The agent harness plugins (agent-harness@nwlnexus, olympus-memory@olympus-private on personal dirs) declared
-  # in each Claude dir's settings.json; the agent-session tmux launcher.
+  # The agent harness plugins (agent-harness@nwlnexus; olympus-memory and olympus-suite from olympus-private on
+  # personal dirs) declared in each Claude dir's settings.json; the agent-session tmux launcher.
   imports = [
     ./harness.nix
     ./agent-session.nix
