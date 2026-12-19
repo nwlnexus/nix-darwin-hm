@@ -19,7 +19,7 @@ human()  { du -sh "$1" 2>/dev/null | cut -f1; }
 note()   { printf '  %-48s %s\n' "$1" "$2"; }
 run()    { if [ "$DRY_RUN" = 1 ]; then echo "  [dry-run] $*"; else eval "$@"; fi; }
 
-CARGO_TARGET_DIR_DEFAULT="$HOME/projects/.cache/cargo/target"
+CARGO_TARGET_DIR_DEFAULT="$HOME/projects/.cache/cargo/target"  # legacy shared dir, no longer written
 PROJECTS="$HOME/projects"
 
 echo "Disk before:"
@@ -35,15 +35,14 @@ echo
 # AUTOMATIC — regenerable only. Safe.
 # ---------------------------------------------------------------------------
 echo "== Rust build artifacts (usually the biggest win) =="
-# Shared target dir (home-manager writes it to ~/.cargo/config.toml; an exported
+# Legacy shared target dir (home-manager no longer sets it; an exported
 # CARGO_TARGET_DIR, if any, takes precedence).
 shared="${CARGO_TARGET_DIR:-$CARGO_TARGET_DIR_DEFAULT}"
 if [ -d "$shared" ]; then
-  note "shared target dir" "$(human "$shared")"
+  note "legacy shared target dir" "$(human "$shared")"
   run "rm -rf \"$shared\""
 fi
-# Any per-project target/ dirs left over from before the shared dir, or from
-# projects that override CARGO_TARGET_DIR.
+# Per-worktree target/ dirs (cargo's default layout).
 if [ -d "$PROJECTS" ]; then
   while IFS= read -r d; do
     note "rm target" "$(human "$d")  ($d)"

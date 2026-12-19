@@ -143,9 +143,9 @@ Host files are lowercase or uppercase as the machine is named; the flake picks t
 ## Rust build hygiene
 
 - Rust tooling is templated fleet-wide in `modules/rust/rust.nix`, gated on `d.profiles.dev.rust.enable` (which follows the dev profile). It does **not** install a toolchain — `rustup` from `base.nix` owns that. It only sets global config and helpers.
-- All cargo build output goes to a **shared target dir** (`~/projects/.cache/cargo/target`, set only by `[build] target-dir` in `~/.cargo/config.toml`, never `CARGO_TARGET_DIR`, which would override it) so it isn't duplicated per-repo and there's one place to sweep.
-- `sccache` is installed and size-capped (`SCCACHE_CACHE_SIZE=10G`) but is **not** a global `RUSTC_WRAPPER` (that disables incremental compilation). Opt a project in via its `.cargo/config.toml` `[build] rustc-wrapper = "sccache"`.
-- A weekly launchd agent (`cargo-sweep`, Sundays 11:00, darwin-only) removes build artifacts unused for 30+ days. Logs: `~/.cache/cargo-sweep/launchd.*.log`.
+- Cargo build output goes to each worktree's own `target/` (cargo's default). There is deliberately **no** global `[build] target-dir` in `~/.cargo/config.toml` and no global `CARGO_TARGET_DIR`: a shared target dir let parallel worktrees of one workspace reuse each other's build-script output (stale generated code, false clippy failures; #212). Do not set one per host or per agent session; if a project needs a custom location, set it in that project's own `.cargo/config.toml` keyed by worktree. After this change, existing builds rebuild once into per-worktree targets, and the old `~/projects/.cache/cargo/target` can be deleted by hand (the sweep trims it meanwhile).
+- `sccache` is installed and size-capped (`SCCACHE_CACHE_SIZE=10G`) but is **not** a global `RUSTC_WRAPPER` (that disables incremental compilation). Opt a project in via its `.cargo/config.toml` `[build] rustc-wrapper = "sccache"` to get shared compile caching across worktrees without sharing build-script output.
+- A weekly launchd agent (`cargo-sweep`, Sundays 11:00, darwin-only) removes build artifacts unused for 30+ days from every worktree's `target/` under `~/projects` (plus any legacy shared dir that still exists). Logs: `~/.cache/cargo-sweep/launchd.*.log`.
 - `reclaim-disk` (installed to `~/.local/bin`, source `modules/rust/reclaim-disk.sh`) is an on-demand, non-destructive space reclaim for regenerable caches. Run `reclaim-disk --dry-run` first to preview.
 
 ## Updating Dependencies
