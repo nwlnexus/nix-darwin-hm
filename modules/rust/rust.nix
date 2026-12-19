@@ -17,32 +17,24 @@
 # which defaults it to follow the dev profile) and imported from
 # modules/profiles/dev.nix.
 let
-  # One shared target dir for every project, so dependency builds are not
-  # duplicated per-repo and there is a single place to sweep. `cargo-sweep`
-  # discovers `.fingerprint` dirs by walking, so it sweeps this cleanly.
+  # Build output stays in each worktree's own `target/` (cargo's default). A
+  # single shared `[build] target-dir` let parallel worktrees of one workspace
+  # reuse each other's build-script output (stale generated code, false clippy
+  # failures), so there is deliberately no global target-dir and no global
+  # CARGO_TARGET_DIR. Do not add either back.
   #
-  # Lives under ~/projects on purpose: on the retired NWL-MMINI, ~/projects was
-  # an external disk, and the internal boot volume filled up when this sat in
-  # ~/.cache (91 GB of target dirs). On hosts where ~/projects is a plain
-  # directory (nwl-mstudio, for example) it is on the boot volume like ~/.cache.
-  #
-  # Set ONLY via ~/.cargo/config.toml ([build] target-dir, below), never via the
-  # CARGO_TARGET_DIR env var: the env var overrides config.toml, so a stale copy
-  # (session variable, launchctl setenv) silently sends builds back to the
-  # wrong disk. Per-worktree overrides (e.g. itpulse) can still export it.
-  cargoCacheDir = "${config.home.homeDirectory}/projects/.cache/cargo";
-  cargoTargetDir = "${cargoCacheDir}/target";
+  # Pre-change builds live in this legacy shared dir; the sweep below keeps
+  # trimming it until it is gone (delete it by hand once nothing needs it).
+  legacyCargoCacheDir = "${config.home.homeDirectory}/projects/.cache/cargo";
 
   sweepLogDir = "${config.home.homeDirectory}/.cache/cargo-sweep";
 
-  # Time-based sweep. cargo-sweep only discovers *Rust projects* (dirs with a
-  # Cargo.toml) and resolves each one's target dir through `cargo metadata`,
-  # which honours CARGO_TARGET_DIR. A shared target dir has no Cargo.toml beside
-  # it, so it is never found by pointing cargo-sweep at the cache dir; instead
-  # run one pass per target dir with CARGO_TARGET_DIR set, over every project.
-  # That also covers per-worktree `target-*` siblings (e.g. target-itpulse-*).
+  # Time-based sweep. cargo-sweep walks `$HOME/projects` for Rust projects (dirs
+  # with a Cargo.toml, worktrees included) and resolves each one's target dir
+  # through `cargo metadata`, so the per-worktree `target/` dirs are swept
+  # directly. A second pass per legacy shared target dir (no Cargo.toml beside
+  # it) runs with CARGO_TARGET_DIR set, and only while such a dir still exists.
   # `cargo` comes from the launchd PATH (/run/current-system/sw/bin, rustup).
-  # Stray in-tree `target/` dirs are left to `reclaim-disk`.
   cargo-sweep-scheduled = pkgs.writeShellApplication {
     name = "cargo-sweep-scheduled";
     runtimeInputs = [ pkgs.cargo-sweep ];
@@ -50,9 +42,12 @@ let
       projects="$HOME/projects"
       [ -d "$projects" ] || exit 0
 
-      for tdir in ${lib.escapeShellArg cargoCacheDir}/target* "$HOME"/.cache/cargo/target*; do
+      echo "sweeping per-worktree target dirs under $projects (artifacts unused > 30 days)"
+      cargo-sweep sweep --recursive --time 30 "$projects" || true
+
+      for tdir in ${lib.escapeShellArg legacyCargoCacheDir}/target* "$HOME"/.cache/cargo/target*; do
         [ -d "$tdir" ] || continue
-        echo "sweeping $tdir (artifacts unused > 30 days)"
+        echo "sweeping legacy shared dir $tdir (artifacts unused > 30 days)"
         CARGO_TARGET_DIR="$tdir" cargo-sweep sweep --recursive --time 30 "$projects" || true
       done
     '';
@@ -75,13 +70,6 @@ lib.mkMerge [
       # Cap the sccache cache so it cannot grow without bound.
       SCCACHE_CACHE_SIZE = "10G";
     };
-
-    # Consolidate all cargo build output into one shared, sweepable location.
-    # Deliberately not CARGO_TARGET_DIR -- see the note on cargoCacheDir.
-    home.file.".cargo/config.toml".text = ''
-      [build]
-      target-dir = "${cargoTargetDir}"
-    '';
   }
 
   # launchd + the reclaim helper are macOS-only. The dev fleet is Darwin; a
