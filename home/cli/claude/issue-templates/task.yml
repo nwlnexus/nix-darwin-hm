@@ -1,0 +1,90 @@
+name: Task
+description: Track a chore, refactor, or maintenance task
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for refactoring, dependency updates, infrastructure work, or documentation tasks.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What needs to be done?
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: Why is this task needed?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      description: What kind of task is this?
+      options:
+        - refactoring
+        - dependency update
+        - infrastructure
+        - documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Files Involved
+      description: List key files or directories affected by this task
+      placeholder: |
+        - src/...
+    validations:
+      required: false
+
+  - type: textarea
+    id: current-behaviour
+    attributes:
+      label: Current behaviour
+      description: >-
+        What happens now; the status quo this change builds on. Describe behaviour and interfaces (types,
+        commands, config shapes) rather than file paths or line numbers, which go stale.
+    validations:
+      required: false
+
+  - type: textarea
+    id: desired-behaviour
+    attributes:
+      label: Desired behaviour
+      description: >-
+        What should happen after the change, including edge cases and error conditions. Describe behaviour and
+        interfaces (types, commands, config shapes) rather than file paths or line numbers, which go stale.
+    validations:
+      required: true
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: >-
+        What must not be changed, and adjacent work that is separate. Describe behaviour and interfaces rather
+        than file paths or line numbers, which go stale.
+    validations:
+      required: false
+
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: >-
+        Observable conditions that make this finished, each with the check command and its expected result.
+        A long task's /goal is copied from this field, so keep it checkable.
+      placeholder: |
+        - The change is merged and the old behaviour is gone.
+        Check: `<command>` -> expected: <exact output or exit code>
+    validations:
+      required: true
