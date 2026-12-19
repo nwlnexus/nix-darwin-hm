@@ -16,6 +16,7 @@ let
     ./work-only.nix
     ./linuxbrew.nix
     ./claude-harness.nix
+    ./issue-templates.nix
     ./server.nix
     ./ansible.nix
   ];

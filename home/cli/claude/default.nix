@@ -23,6 +23,7 @@ in
   imports = [
     ./harness.nix
     ./agent-session.nix
+    ./issue-templates.nix
   ];
 
   home.file = {

@@ -1,0 +1,81 @@
+name: Feature Request
+description: Propose a new feature or enhancement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the feature you would like and why it would be useful.
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use Case
+      description: What problem does this feature solve? Who benefits?
+      placeholder: As a user of this project, I need to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed-solution
+    attributes:
+      label: Desired behaviour
+      description: >-
+        How the feature should behave, including edge cases and error conditions. Describe behaviour and
+        interfaces (types, commands, config shapes) rather than file paths or line numbers, which go stale.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: What other approaches did you consider?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: How important is this feature?
+      options:
+        - high
+        - medium
+        - low
+    validations:
+      required: true
+
+  - type: textarea
+    id: current-behaviour
+    attributes:
+      label: Current behaviour
+      description: >-
+        What happens now; the status quo this change builds on. Describe behaviour and interfaces (types,
+        commands, config shapes) rather than file paths or line numbers, which go stale.
+    validations:
+      required: false
+
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: >-
+        What must not be changed, and adjacent work that is separate. Describe behaviour and interfaces rather
+        than file paths or line numbers, which go stale.
+    validations:
+      required: false
+
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: >-
+        Observable conditions that make this finished, each with the check command and its expected result.
+        A long task's /goal is copied from this field, so keep it checkable.
+      placeholder: |
+        - The feature works end to end for the use case above.
+        Check: `<command>` -> expected: <exact output or exit code>
+    validations:
+      required: true
