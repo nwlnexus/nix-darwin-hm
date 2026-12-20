@@ -61,6 +61,7 @@ jobs:
           bash -euo pipefail -c '
           just test-claude-contract;
           just test-claude-plugin-wire;
+          just test-claude-plugin-sync;
           just test-claude-settings-wire;
           just test-claude-atlas-mcp-wire;
           just test-claude-telemetry-wire;

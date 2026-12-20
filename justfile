@@ -163,6 +163,10 @@ test-claude-contract:
 test-claude-plugin-wire:
     bash tests/claude-plugin-wire.sh
 
+# Behaviour tests for the script that installs enabled plugins a Claude dir is missing (stub claude; needs jq, no nix).
+test-claude-plugin-sync:
+    bash tests/claude-plugin-sync.sh
+
 # Behaviour tests for the allow-rules/autoMode merge script (temp copies of settings files; needs jq, no nix).
 test-claude-settings-wire:
     bash tests/claude-settings-wire.sh
