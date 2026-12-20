@@ -189,6 +189,18 @@ let
     text = builtins.readFile ./atlas-mcp-wire.sh;
   };
 
+  # Installs enabled plugins a Claude dir lacks (a plugin added to a marketplace after it was cloned; #218).
+  pluginSync = pkgs.writeShellApplication {
+    name = "plugin-sync";
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.gnugrep
+      pkgs.gnused
+    ];
+    text = builtins.readFile ./plugin-sync.sh;
+  };
+
   contractUnwire = pkgs.writeShellApplication {
     name = "contract-unwire";
     runtimeInputs = [
@@ -409,6 +421,7 @@ in
       lib.hm.dag.entryAfter [ "writeBoundary" "agentHostDirs" ] (
         lib.concatMapStringsSep "\n" (dir: ''
           run ${pluginWire}/bin/plugin-wire ${pluginSpecJson dir} ${lib.escapeShellArg "${home}/${dir}/settings.json"} || true
+          run ${pluginSync}/bin/plugin-sync ${pluginSpecJson dir} ${lib.escapeShellArg "${home}/.local/bin/claude"} ${lib.escapeShellArg "${config.xdg.stateHome}/claude-plugin-sync"} ${lib.escapeShellArg home} ${lib.escapeShellArg "${home}/${dir}"} || true
         '') cfg.dirs
         + ''
           run ${contractUnwire}/bin/contract-unwire session-contract ${
