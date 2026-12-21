@@ -11,8 +11,6 @@ in
   testBrewfile = {
     expr = hm.home.file.".Brewfile".text;
     expected = ''
-      tap "nwlnexus/olympus", trusted: true
-      brew "nwlnexus/olympus/atlas"
       brew "neonctl"
       brew "flyctl"
       brew "argocd"

@@ -18,11 +18,11 @@
       };
 
       # Only what nixpkgs lacks or lags badly on; Nix stays the default.
+      # No atlas brew here: atlas runs on this host from its own self-updating install in /usr/local/bin, and a
+      # Homebrew copy first in PATH shadows it with an old version.
       d.linuxbrew = {
         enable = true;
-        taps = [ "nwlnexus/olympus" ];
         brews = [
-          "nwlnexus/olympus/atlas"
           "neonctl"
           "flyctl"
           "argocd"
