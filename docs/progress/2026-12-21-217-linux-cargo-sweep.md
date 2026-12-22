@@ -20,7 +20,7 @@
 | 2 | `nix fmt -- --fail-on-change` | exit 0 | PASS | this commit |
 | 3 | `nix shell nixpkgs#just nixpkgs#jq -c just check-darwin` | `darwin nwl-mstudio: unchanged vs origin/main` | PASS | this commit |
 | 4 | `nix eval --raw '.#homeConfigurations."nwilliams-lucas@ai-agent-host".config.systemd.user.timers.cargo-sweep.Timer.OnCalendar'` | `Sun 11:00` | PASS | this commit |
-| 5 | `nix shell nixpkgs#just -c just test-cargo-target-reap` | `20 passed, 0 failed`, exit 0 | PASS | this commit |
+| 5 | `nix shell nixpkgs#just -c just test-cargo-target-reap` | `23 passed, 0 failed`, exit 0 | PASS | this commit |
 | 5b | Build both ExecStart scripts and run them with the unit's PATH under `env -i` (see Evidence) | both exit 0 | PASS | this commit |
 | 6 | After a switch (owner): `systemctl --user list-timers` shows `cargo-sweep.timer`; `systemctl --user start cargo-sweep.service` writes `~/.cache/cargo-sweep/systemd.out.log` | timer listed, log written | not run: owner step after merge | |
 
@@ -54,6 +54,9 @@ Blast radius: no usable index (the GitNexus index covers the TypeScript and shel
 | 00:09 | `nix run nixpkgs#shellcheck -- -s bash modules/rust/cargo-target-reap.sh tests/cargo-target-reap.sh` | 0 | (no findings) | this commit |
 | 00:10 | gitnexus `detect_changes` scope staged | - | `changed_count: 2, affected_count: 0, risk_level: low` (two doc sections; Nix is not indexed) | this commit |
 
+| 00:20 | claim-verifier on 8f54a75 | - | `VERDICT: PASS` (checks 1-5b; check 6 not claimed). Notes: a root that is a target dir would be removed whole; `rm` could cross a mount | 8f54a75 |
+| 00:28 | `nix shell nixpkgs#just -c just test-cargo-target-reap` | 0 | `23 passed, 0 failed` | this commit |
+
 ## Decisions
 
 - 2026-12-21: Add step 2 beyond the issue's Done-when. Why: on a Linux agent host most stale build output sat in
@@ -66,6 +69,10 @@ Blast radius: no usable index (the GitNexus index covers the TypeScript and shel
   Why: the first version matched on the tag alone, and a real run on the host showed it would treat a `CARGO_HOME`
   registry cache under `~/.cache` as a target dir. The script moved to its own file with a behaviour test in CI.
 - 2026-12-21: Idle threshold 14 days, whole-dir removal, roots `~/.cache` and `~/projects/.cache`, depth 4.
+
+- 2026-12-21: After the verifier's notes the reaper skips a root itself and removes with `--one-file-system`.
+  mtime-only idleness and whole-dir removal stay as designed and are documented in the script header.
+- 2026-12-21: The PR says `Refs #217`, not `Closes`. Why: Done-when bullet 2 (post-switch) is an owner step.
 
 ## Blocked-on
 

@@ -97,6 +97,16 @@ HOME="$home" reap >/dev/null
 check "default root ~/.cache swept" gone "$home/.cache/stale"
 check "default root ~/projects/.cache swept" gone "$home/projects/.cache/cargo/target-old"
 check "missing root: exit 0" reap "$tmp/does-not-exist"
+# A root that is itself a cargo target dir is left alone, with everything in it.
+target "$tmp/rootistarget"
+mkdir -p "$tmp/rootistarget/unrelated"
+echo keep >"$tmp/rootistarget/unrelated/notes.txt"
+age "$tmp/rootistarget"
+reap "$tmp/rootistarget" >/dev/null
+check "a root that is a target dir is not removed" kept "$tmp/rootistarget/unrelated/notes.txt"
+reap "$tmp/rootistarget/" >/dev/null
+check "same with a trailing slash on the root" kept "$tmp/rootistarget/CACHEDIR.TAG"
+check "removal stays on one filesystem" grep -q -- 'rm -rf --one-file-system -- "\$dir"' "$script"
 # A path with spaces.
 target "$tmp/sp/my cache/idle one"
 age "$tmp/sp"
