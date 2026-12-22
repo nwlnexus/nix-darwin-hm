@@ -23,7 +23,7 @@ s = [socket.socket() for _ in range(2)]
 print(*[x.getsockname()[1] for x in s])')
 
 cd "$here/.."
-host='(builtins.getFlake (toString ./.)).darwinConfigurations.mmini-01'
+host='(builtins.getFlake (toString ./.)).darwinConfigurations.data-hub'
 nix eval --impure --raw --expr "($host.extendModules { modules = [ { d.atlasExecLog = {
   enable = true; endpoint = \"http://127.0.0.1:$port\"; }; } ]; }).config.d.atlasExecLog.alloyConfig" >"$tmp/orig.alloy"
 alloy="$(nix build --impure --no-link --print-out-paths --expr "let f = builtins.getFlake (toString ./.); in
