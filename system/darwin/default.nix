@@ -16,6 +16,7 @@ in
     ./brew.nix
     ./fonts.nix
     ./mvmctl.nix
+    ./atlas-exec-log.nix
     ./agent-host.nix
     ./work-only.nix
     ./server.nix

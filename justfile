@@ -199,6 +199,10 @@ test-claude-agent-session:
 test-ci-runner-wipe:
     bash tests/ci-runner-wipe.sh
 
+# Runs the Macs' exec-record Alloy config against a throwaway receiver, rotations included (needs nix and python3; olympus-sdk#1457).
+test-atlas-exec-log:
+    bash tests/atlas-exec-log.sh
+
 # Dry walk of install.sh (macOS bootstrap) with stubbed curl/sudo/scutil; no nix needed.
 test-install-sh:
     bash tests/install-sh.sh

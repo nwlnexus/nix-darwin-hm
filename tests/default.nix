@@ -17,6 +17,7 @@ let
     ./linuxbrew.nix
     ./claude-harness.nix
     ./issue-templates.nix
+    ./atlas-exec-log.nix
     ./server.nix
     ./ansible.nix
   ];
