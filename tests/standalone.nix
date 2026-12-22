@@ -52,6 +52,43 @@ in
     expr = builtins.elem "/home/nwilliams-lucas/.cargo/bin" hm.home.sessionPath;
     expected = true;
   };
+  # #217: Linux has no launchd, so the weekly cargo sweep is a systemd user timer; without it nothing removes
+  # Rust build output on an agent host. The service runs the shared sweep, then the idle ad-hoc target dir pass.
+  testCargoSweepTimer = {
+    expr = [
+      hm.systemd.user.timers.cargo-sweep.Timer.OnCalendar
+      hm.systemd.user.timers.cargo-sweep.Timer.Persistent
+      hm.systemd.user.timers.cargo-sweep.Install.WantedBy
+    ];
+    expected = [
+      "Sun 11:00"
+      true
+      [ "timers.target" ]
+    ];
+  };
+  testCargoSweepService =
+    let
+      svc = hm.systemd.user.services.cargo-sweep.Service;
+    in
+    {
+      expr = [
+        svc.Type
+        (map (c: lib.last (lib.splitString "/" c)) svc.ExecStart)
+        svc.StandardOutput
+        (lib.hasPrefix "PATH=/home/nwilliams-lucas/.cargo/bin:" (lib.head svc.Environment))
+        (hm.home.activation ? cargoSweepLogDir)
+      ];
+      expected = [
+        "oneshot"
+        [
+          "cargo-sweep-scheduled"
+          "cargo-target-reap"
+        ]
+        "append:/home/nwilliams-lucas/.cache/cargo-sweep/systemd.out.log"
+        true
+        true
+      ];
+    };
   testStarshipVariable = {
     expr = hm.home.sessionVariables.STARSHIP_LOG;
     expected = "error";
