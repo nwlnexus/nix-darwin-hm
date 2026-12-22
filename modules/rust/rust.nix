@@ -9,9 +9,10 @@
 # This module does NOT install a Rust toolchain -- `rustup` (from base.nix)
 # owns that, and it makes juggling toolchains far easier than a pinned Nix
 # derivation would. What we template here are the *global settings* every dev
-# machine should share, plus the tools and the scheduled job that keep `target/`
-# bloat from silently eating hundreds of GB (the concrete incident: two Rust
-# repos held ~51 GB of stale `target/` between them).
+# machine should share, plus the tools and the scheduled job (launchd on macOS,
+# a systemd user timer on Linux) that keep `target/` bloat from silently eating
+# hundreds of GB (the concrete incident: two Rust repos held ~51 GB of stale
+# `target/` between them).
 #
 # Enabled fleet-wide via `d.profiles.dev.rust.enable` (see modules/profiles.nix,
 # which defaults it to follow the dev profile) and imported from
@@ -52,6 +53,21 @@ let
       done
     '';
   };
+
+  # Linux only: cargo-sweep never visits the ad-hoc target dirs agent sessions
+  # create outside any project (CARGO_TARGET_DIR=~/.cache/<name>); those are
+  # what filled the disk on the agent host (#217). This second pass removes the
+  # idle ones. Rules and the match are in the script; behaviour tests in
+  # tests/cargo-target-reap.sh.
+  cargo-target-reap = pkgs.writeShellApplication {
+    name = "cargo-target-reap";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gnugrep
+    ];
+    text = builtins.readFile ./cargo-target-reap.sh;
+  };
 in
 lib.mkMerge [
   {
@@ -70,10 +86,15 @@ lib.mkMerge [
       # Cap the sccache cache so it cannot grow without bound.
       SCCACHE_CACHE_SIZE = "10G";
     };
+
+    # Ensure the log dir exists before launchd or systemd tries to write into it.
+    home.activation.cargoSweepLogDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      mkdir -p ${lib.escapeShellArg sweepLogDir}
+    '';
   }
 
-  # launchd + the reclaim helper are macOS-only. The dev fleet is Darwin; a
-  # NixOS host would want a systemd timer instead (not needed today).
+  # launchd + the reclaim helper are macOS-only; Linux gets the systemd timer
+  # in the block below.
   (lib.mkIf pkgs.stdenv.isDarwin {
     # On-demand "give me space back" button, ready on every dev machine.
     # Non-destructive (regenerable caches only); see the script for details.
@@ -81,11 +102,6 @@ lib.mkMerge [
       source = ./reclaim-disk.sh;
       executable = true;
     };
-
-    # Ensure the log dir exists before launchd tries to write into it.
-    home.activation.cargoSweepLogDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      mkdir -p ${lib.escapeShellArg sweepLogDir}
-    '';
 
     # Weekly sweep: Sundays at 11:00. Removes build artifacts untouched for
     # 30+ days without forcing rebuilds of anything you are actively working on.
@@ -116,6 +132,50 @@ lib.mkMerge [
         StandardOutPath = "${sweepLogDir}/launchd.out.log";
         StandardErrorPath = "${sweepLogDir}/launchd.err.log";
       };
+    };
+  })
+
+  # Linux (agent hosts, NixOS): the same weekly sweep as a systemd user timer,
+  # Sundays at 11:00, plus the idle ad-hoc target dir pass. Without it nothing
+  # on Linux ever removed build output (#217).
+  (lib.mkIf pkgs.stdenv.isLinux {
+    systemd.user.services.cargo-sweep = {
+      Unit.Description = "Sweep stale Rust build output (cargo-sweep, then idle ad-hoc target dirs)";
+      Service = {
+        Type = "oneshot";
+        ExecStart = [
+          "${cargo-sweep-scheduled}/bin/cargo-sweep-scheduled"
+          "${cargo-target-reap}/bin/cargo-target-reap"
+        ];
+        # `cargo` is the rustup shim; cargo-sweep runs `cargo metadata` per project.
+        Environment = [
+          "PATH=${
+            lib.concatStringsSep ":" [
+              "${config.home.homeDirectory}/.cargo/bin"
+              "${config.home.profileDirectory}/bin"
+              "/nix/var/nix/profiles/default/bin"
+              "/run/current-system/sw/bin"
+              "/usr/bin"
+              "/bin"
+            ]
+          }"
+        ];
+        StandardOutput = "append:${sweepLogDir}/systemd.out.log";
+        StandardError = "append:${sweepLogDir}/systemd.err.log";
+        # Background housekeeping: stay out of the way of live builds.
+        Nice = 19;
+        IOSchedulingClass = "idle";
+      };
+    };
+
+    systemd.user.timers.cargo-sweep = {
+      Unit.Description = "Weekly sweep of stale Rust build output";
+      Timer = {
+        OnCalendar = "Sun 11:00";
+        # A host that was off on Sunday sweeps at its next boot.
+        Persistent = true;
+      };
+      Install.WantedBy = [ "timers.target" ];
     };
   })
 ]

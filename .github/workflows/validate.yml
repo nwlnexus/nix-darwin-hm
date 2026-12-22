@@ -68,4 +68,5 @@ jobs:
           just test-claude-agent-session;
           just test-second-brain-sync;
           just test-ci-runner-wipe;
+          just test-cargo-target-reap;
           just test-work-only-private-input'

@@ -175,6 +175,10 @@ test-claude-settings-wire:
 test-claude-atlas-mcp-wire:
     bash tests/claude-atlas-mcp-wire.sh
 
+# Behaviour tests for the idle cargo target dir reaper (temp dirs only; needs bash, find, grep, no nix; #217).
+test-cargo-target-reap:
+    bash tests/cargo-target-reap.sh
+
 # Behaviour tests for the second-brain clone/pull script (local bare repos; needs git, no nix).
 test-second-brain-sync:
     bash tests/second-brain-sync.sh
