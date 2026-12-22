@@ -1,8 +1,9 @@
-# The atlas exec record shipper (d.atlasExecLog, system/darwin/atlas-exec-log.nix; olympus-sdk#1457 WP7) on mmini-02,
-# as evaluated from the flake. Nothing is built. What Alloy does with the config: tests/atlas-exec-log.sh.
+# The atlas exec record shipper (d.atlasExecLog, system/darwin/atlas-exec-log.nix; olympus-sdk#1457 WP7), evaluated from
+# the flake: the module on a Mac that has it off (mmini-01), and which host has it on (mmini-02). Nothing is built. What
+# Alloy does with the config: tests/atlas-exec-log.sh.
 { flake, lib }:
 let
-  mini = flake.darwinConfigurations.mmini-02;
+  mini = flake.darwinConfigurations.mmini-01;
   with' = module: (mini.extendModules { modules = [ module ]; }).config;
   failing = c: map (a: a.message) (lib.filter (a: !a.assertion) c.assertions);
   on = with' {
@@ -14,15 +15,29 @@ let
   name = "_atlas_exec_log";
 in
 {
-  # Off on every Mac until a host turns it on.
-  testAtlasExecLogOffByDefault = {
-    expr = lib.filterAttrs (
-      _: h:
-      h.config.d.atlasExecLog.enable
-      || h.config.launchd.daemons ? atlas-exec-log
-      || h.config.users.groups ? ${name}
-    ) flake.darwinConfigurations;
-    expected = { };
+  # On for the hosts the owner chose and no other.
+  testAtlasExecLogHosts = {
+    expr = lib.attrNames (
+      lib.filterAttrs (
+        _: h:
+        h.config.d.atlasExecLog.enable
+        || h.config.launchd.daemons ? atlas-exec-log
+        || h.config.users.groups ? ${name}
+      ) flake.darwinConfigurations
+    );
+    expected = [ "mmini-02" ];
+  };
+
+  # mmini-02 sends to the runner heartbeat's collector and to nothing else.
+  testAtlasExecLogDestination = {
+    expr = with flake.darwinConfigurations.mmini-02.config.d; {
+      same = atlasExecLog.endpoint == server.ciRunner.heartbeat.endpoint;
+      exporters = lib.length (lib.splitString "otelcol.exporter." atlasExecLog.alloyConfig);
+    };
+    expected = {
+      same = true;
+      exporters = 3;
+    };
   };
 
   # No destination, no build.

@@ -9,13 +9,20 @@
 #
 # The flake picks this host by LocalHostName, so the name must be exactly `mmini-02`. First boot, from a
 # factory-fresh Mac: docs/hosts/mmini-01.md with mmini-02 for the host name (the VM is mmini-02-vm).
-{ user, ... }:
+{ config, user, ... }:
 {
   config = {
     d.server = {
       enable = true;
       ciRunner.enable = true;
       linuxVm.enable = true;
+    };
+
+    # Ship the atlas exec record to the collector the runner heartbeat uses (owner decision 2026-12-22,
+    # olympus-sdk#1457). First Mac with it; the switch creates an account, so it needs Full Disk Access.
+    d.atlasExecLog = {
+      enable = true;
+      inherit (config.d.server.ciRunner.heartbeat) endpoint;
     };
 
     # A fresh upstream Nix install (install.sh) uses gid 350 for nixbld; if darwin-rebuild reports another gid,
