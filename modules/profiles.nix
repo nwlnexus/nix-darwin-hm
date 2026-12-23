@@ -35,12 +35,12 @@ in
       };
 
       # The `atlas` CLI from the nwlnexus/olympus Homebrew tap. Off on work-only hosts (d.workOnly) and on hosts
-      # where atlas already runs as a daemon from its own install (data-hub: /usr/local/bin/atlas, self-updating),
-      # where a second Homebrew copy would shadow it on PATH.
+      # where atlas already runs as a daemon from its own install (/usr/local/bin/atlas, self-updating: server Macs,
+      # d.server, and data-hub), where a second Homebrew copy would shadow it on PATH and fall behind.
       atlas = lib.mkOption {
         type = lib.types.bool;
-        default = !config.d.workOnly.enable;
-        defaultText = lib.literalExpression "!config.d.workOnly.enable";
+        default = !config.d.workOnly.enable && !config.d.server.enable;
+        defaultText = lib.literalExpression "!config.d.workOnly.enable && !config.d.server.enable";
       };
     };
 

@@ -27,6 +27,40 @@ in
     expected = false;
   };
 
+  # atlas is the self-updating daemon in /usr/local/bin there: no Homebrew copy or its tap (the control keeps both).
+  testServerNoBrewAtlas = {
+    expr =
+      map
+        (c: [
+          (lib.elem "nwlnexus/olympus/atlas" (brews c))
+          (lib.hasInfix "nwlnexus/olympus" c.homebrew.extraConfig)
+        ])
+        [
+          sys
+          flake.darwinConfigurations.mmini-02.config
+          flake.darwinConfigurations.data-hub.config
+          ctl
+        ];
+    expected = [
+      [
+        false
+        false
+      ]
+      [
+        false
+        false
+      ]
+      [
+        false
+        false
+      ]
+      [
+        true
+        true
+      ]
+    ];
+  };
+
   # Touch ID for sudo is off on the server (the control keeps it).
   testServerNoTouchIdSudo = {
     expr = [
