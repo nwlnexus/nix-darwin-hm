@@ -203,6 +203,10 @@ test-ci-runner-wipe:
 test-atlas-exec-log:
     bash tests/atlas-exec-log.sh
 
+# The same for a Linux host: a made-up journal, a collector and a real Loki (x86_64-linux; needs nix, curl, jq; olympus-sdk#1656).
+test-atlas-exec-log-linux:
+    bash tests/atlas-exec-log-linux.sh
+
 # Dry walk of install.sh (macOS bootstrap) with stubbed curl/sudo/scutil; no nix needed.
 test-install-sh:
     bash tests/install-sh.sh

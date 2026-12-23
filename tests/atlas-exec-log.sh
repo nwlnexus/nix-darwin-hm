@@ -26,7 +26,7 @@ cd "$here/.."
 host='(builtins.getFlake (toString ./.)).darwinConfigurations.data-hub'
 # By name, as on a Mac: the start script must turn it into the address the system lookup gives.
 on="($host.extendModules { modules = [ { d.atlasExecLog = {
-  enable = true; endpoint = \"http://collector.invalid:$port\"; }; } ]; }).config.d.atlasExecLog"
+  endpoint = $host.pkgs.lib.mkForce \"http://collector.invalid:$port\"; }; } ]; }).config.d.atlasExecLog"
 nix eval --impure --raw --expr "$on.alloyConfig" >"$tmp/orig.alloy"
 nix eval --impure --raw --expr "$on.startScript" >"$tmp/start.sh"
 # Stands in for dscacheutil: answers what $tmp/dns holds.

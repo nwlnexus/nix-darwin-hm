@@ -1,6 +1,6 @@
 # The atlas exec record shipper (d.atlasExecLog, system/darwin/atlas-exec-log.nix; olympus-sdk#1457 WP7), evaluated from
-# the flake: the module on a Mac that has it off (data-hub), and which hosts have it on (the two minis). Nothing is built. What
-# Alloy does with the config: tests/atlas-exec-log.sh.
+# the flake: the module on data-hub with a test endpoint, and which hosts have it on. Nothing is built. What Alloy does
+# with the config: tests/atlas-exec-log.sh. The Linux module: tests/system-manager.nix, tests/atlas-exec-log-linux.sh.
 { flake, lib }:
 let
   mini = flake.darwinConfigurations.data-hub;
@@ -9,7 +9,7 @@ let
   on = with' {
     d.atlasExecLog = {
       enable = true;
-      endpoint = "http://otlp.example.invalid:4318";
+      endpoint = lib.mkForce "http://otlp.example.invalid:4318";
     };
   };
   name = "_atlas_exec_log";
@@ -26,12 +26,13 @@ in
       ) flake.darwinConfigurations
     );
     expected = [
+      "data-hub"
       "mmini-01"
       "mmini-02"
     ];
   };
 
-  # The minis send to the runner heartbeat's collector and to nothing else.
+  # The servers send to the runner heartbeat's collector and to nothing else.
   testAtlasExecLogDestination = {
     expr =
       map
@@ -42,10 +43,12 @@ in
           && lib.length (lib.splitString "otelcol.exporter." atlasExecLog.alloyConfig) == 3
         )
         [
+          "data-hub"
           "mmini-01"
           "mmini-02"
         ];
     expected = [
+      true
       true
       true
     ];
@@ -54,7 +57,7 @@ in
   # No destination, no build.
   testAtlasExecLogNeedsEndpoint = {
     expr = failing (with' {
-      d.atlasExecLog.enable = true;
+      d.atlasExecLog.endpoint = lib.mkForce null;
     });
     expected = [
       "d.atlasExecLog.endpoint is required: there is no default destination for the exec record."

@@ -1,7 +1,8 @@
 # system-manager OS layer shared by every Linux agent host. Deliberately
 # small: Ubuntu keeps owning sshd, Tailscale, apt and users; this manages
-# Nix's config, GC, user lingering, an sshd hardening drop-in, and
-# /dev/kvm access for mvmctl (./kvm.nix).
+# Nix's config, GC, user lingering, an sshd hardening drop-in,
+# /dev/kvm access for mvmctl (./kvm.nix), and shipping the atlas exec
+# record (./atlas-exec-log.nix, off by default).
 {
   config,
   lib,
@@ -9,7 +10,10 @@
   ...
 }:
 {
-  imports = [ ./kvm.nix ];
+  imports = [
+    ./atlas-exec-log.nix
+    ./kvm.nix
+  ];
 
   # system-manager leaves its nix module off by default; we own nix.conf.
   nix.enable = true;
