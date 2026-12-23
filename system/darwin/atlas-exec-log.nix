@@ -40,6 +40,13 @@ let
   stateDir = "/var/lib/atlas-exec-log";
 
   configFile = pkgs.writeText "atlas-exec-log.alloy" cfg.alloyConfig;
+
+  # nixpkgs builds Alloy with Go's own resolver, which reads /etc/resolv.conf and nothing else. macOS keeps per-domain
+  # resolvers (a tailnet's) elsewhere, so Alloy cannot find such a name ("no such host") while every other program on
+  # the Mac can, and GODEBUG=netdns=cgo does not change it. So macOS looks the name up here, once per start, and Alloy
+  # gets the address. No answer yet (boot): exit, and launchd tries again after ThrottleInterval. Only for http: with
+  # https the name is needed for the certificate.
+  start = pkgs.writeShellScript "atlas-exec-log-start" cfg.startScript;
 in
 {
   options.d.atlasExecLog = {
@@ -59,12 +66,38 @@ in
       readOnly = true;
       description = "The generated Alloy configuration (read-only; for tests and review).";
     };
+    startScript = lib.mkOption {
+      type = lib.types.lines;
+      internal = true;
+      readOnly = true;
+      description = "What starts Alloy: resolves the endpoint's name, then runs its arguments (read-only; for tests and review).";
+    };
   };
 
   config = lib.mkIf cfg.enable {
+    d.atlasExecLog.startScript = ''
+      endpoint=${lib.escapeShellArg (toString cfg.endpoint)}
+      if [[ $endpoint =~ ^http://([A-Za-z0-9.-]*[A-Za-z][A-Za-z0-9.-]*)((:[0-9]+)?(/.*)?)$ ]]; then
+        name=''${BASH_REMATCH[1]} rest=''${BASH_REMATCH[2]}
+        found=$(''${ATLAS_EXEC_LOG_LOOKUP:-/usr/bin/dscacheutil} -q host -a name "$name")
+        address=$(/usr/bin/awk '/^ip_address: /{print $2; exit}' <<<"$found")
+        if [[ -z $address ]]; then
+          address=$(/usr/bin/awk '/^ipv6_address: /{print "[" $2 "]"; exit}' <<<"$found")
+        fi
+        if [[ -z $address ]]; then
+          echo "atlas-exec-log: cannot resolve $name yet" >&2
+          exit 1
+        fi
+        endpoint=http://$address$rest
+      fi
+      export ATLAS_EXEC_LOG_ENDPOINT=$endpoint
+      exec "$@"
+    '';
+
     d.atlasExecLog.alloyConfig = ''
+      // info: a failed delivery that will be retried is logged at this level and no other.
       logging {
-        level = "warn"
+        level = "info"
       }
 
       otelcol.storage.file "state" {
@@ -98,7 +131,7 @@ in
 
       otelcol.exporter.otlphttp "default" {
         client {
-          endpoint = "${toString cfg.endpoint}"
+          endpoint = sys.env("ATLAS_EXEC_LOG_ENDPOINT")
         }
         // Keep trying for as long as the receiver is down.
         retry_on_failure {
@@ -141,7 +174,7 @@ in
           "/bin/sh"
           "-c"
           (lib.concatStringsSep " " [
-            "/bin/wait4path /nix/store && exec ${lib.getExe pkgs.grafana-alloy} run"
+            "/bin/wait4path /nix/store && exec ${start} ${lib.getExe pkgs.grafana-alloy} run"
             "--stability.level=public-preview"
             "--disable-reporting"
             "--server.http.listen-addr=127.0.0.1:12345"
