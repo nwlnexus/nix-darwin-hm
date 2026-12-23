@@ -70,7 +70,20 @@
       d.claudeHarness.atlasMcp.enable = true;
     };
 
-  os = {
-    nixpkgs.hostPlatform = "x86_64-linux";
-  };
+  os =
+    { inputs, lib, ... }:
+    let
+      # The private telemetry source, as in home/cli/claude/harness.nix: the collector's address stays out of this
+      # repository. CI builds against a stub without the file.
+      telemetry = "${inputs.olympus-sdk}/config/claude/telemetry.json";
+    in
+    {
+      nixpkgs.hostPlatform = "x86_64-linux";
+
+      # Ship the atlas exec record to the collector that takes this host's Claude telemetry (olympus-sdk#1656).
+      d.atlasExecLog = lib.mkIf (builtins.pathExists telemetry) {
+        enable = true;
+        endpoint = (lib.importJSON telemetry).endpoint;
+      };
+    };
 }

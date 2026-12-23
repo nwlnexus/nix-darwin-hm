@@ -12,7 +12,12 @@
 #
 # Audit (2026-10-31) and the migration from its Determinate Nix / nix-darwin 25.05 generation: docs/hosts/data-hub.md.
 # data-hub is also a test fixture (tests/agent-host-darwin.nix), which turn the server role off.
-{ lib, user, ... }:
+{
+  config,
+  lib,
+  user,
+  ...
+}:
 {
   config = {
     d.server = {
@@ -35,6 +40,13 @@
         cpus = 8;
         memoryGiB = 32;
       };
+    };
+
+    # Ship the atlas exec record to the collector the runner heartbeat uses, as on the minis (olympus-sdk#1656). The
+    # first switch creates an account, so it needs Full Disk Access.
+    d.atlasExecLog = {
+      enable = true;
+      inherit (config.d.server.ciRunner.heartbeat) endpoint;
     };
 
     d.profiles = {

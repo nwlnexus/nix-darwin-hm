@@ -3,6 +3,10 @@
 let
   smc = flake.systemConfigs.ai-agent-host;
   sm = smc.config;
+  execLog = import ./lib/linux-exec-log.nix flake {
+    enable = true;
+    endpoint = "http://otlp.example.invalid:4317";
+  };
 in
 {
   testSystemConfigEvaluates = {
@@ -83,5 +87,34 @@ in
       ]
     ) (lib.attrNames sm.systemd.services);
     expected = [ ];
+  };
+
+  # The exec record shipper (olympus-sdk#1656). ai-agent-host has it whenever the private input names a collector
+  # (CI's stub does not). Behaviour: tests/atlas-exec-log-linux.sh.
+  testExecLogOnWithCollector = {
+    expr = sm.d.atlasExecLog.enable;
+    expected = builtins.pathExists "${flake.inputs.olympus-sdk}/config/claude/telemetry.json";
+  };
+  testExecLogService = {
+    expr = {
+      inherit (execLog.systemd.services.atlas-exec-log.serviceConfig)
+        DynamicUser
+        SupplementaryGroups
+        StateDirectoryMode
+        ;
+      onlyTheRecord = lib.filter (lib.hasInfix "matches ") (
+        lib.splitString "\n" execLog.d.atlasExecLog.alloyConfig
+      );
+      failing = lib.filter (
+        a: !a.assertion && lib.hasPrefix "d.atlasExecLog" a.message
+      ) execLog.assertions;
+    };
+    expected = {
+      DynamicUser = true;
+      SupplementaryGroups = [ "systemd-journal" ];
+      StateDirectoryMode = "0700";
+      onlyTheRecord = [ "  matches        = \"SYSLOG_IDENTIFIER=atlas-exec\"" ];
+      failing = [ ];
+    };
   };
 }
