@@ -24,8 +24,16 @@ print(*[x.getsockname()[1] for x in s])')
 
 cd "$here/.."
 host='(builtins.getFlake (toString ./.)).darwinConfigurations.data-hub'
-nix eval --impure --raw --expr "($host.extendModules { modules = [ { d.atlasExecLog = {
-  enable = true; endpoint = \"http://127.0.0.1:$port\"; }; } ]; }).config.d.atlasExecLog.alloyConfig" >"$tmp/orig.alloy"
+# By name, as on a Mac: the start script must turn it into the address the system lookup gives.
+on="($host.extendModules { modules = [ { d.atlasExecLog = {
+  enable = true; endpoint = \"http://collector.invalid:$port\"; }; } ]; }).config.d.atlasExecLog"
+nix eval --impure --raw --expr "$on.alloyConfig" >"$tmp/orig.alloy"
+nix eval --impure --raw --expr "$on.startScript" >"$tmp/start.sh"
+# Stands in for dscacheutil: answers what $tmp/dns holds.
+printf '#!/bin/sh\n[ "$*" = "-q host -a name collector.invalid" ] && cat "%s/dns"\n' "$tmp" >"$tmp/lookup"
+chmod +x "$tmp/lookup"
+export ATLAS_EXEC_LOG_LOOKUP="$tmp/lookup"
+printf 'name: collector.invalid\nipv6_address: ::1\n\nname: collector.invalid\nip_address: 127.0.0.1\n\n' >"$tmp/dns"
 alloy="$(nix build --impure --no-link --print-out-paths --expr "let f = builtins.getFlake (toString ./.); in
   (import f.inputs.nixpkgs-stable { system = builtins.currentSystem; }).grafana-alloy")/bin/alloy"
 want="$(nix eval --impure --raw --expr "$host.pkgs.grafana-alloy.version")"
@@ -61,7 +69,7 @@ PY
 receiver_up() { python3 "$tmp/recv.py" "$port" "$tmp/got" & recv_pid=$!; }
 receiver_down() { kill "$recv_pid"; wait "$recv_pid" 2>/dev/null || true; recv_pid=""; }
 alloy_up() {
-  "$alloy" run --stability.level=public-preview --disable-reporting --server.http.listen-addr="127.0.0.1:$http" \
+  bash "$tmp/start.sh" "$alloy" run --stability.level=public-preview --disable-reporting --server.http.listen-addr="127.0.0.1:$http" \
     --storage.path="$tmp/state" "$tmp/test.alloy" >>"$tmp/alloy.log" 2>&1 &
   alloy_pid=$!
 }
@@ -98,6 +106,22 @@ once() {
   if [ -z "$bad" ]; then pass=$((pass + 1)); echo "ok   $name"; else fail=$((fail + 1)); echo "FAIL $name:$bad"; fi
 }
 
+check() { if [ "$2" = "$3" ]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1: got '$2', want '$3'"; fi; }
+# start ENDPOINT: what Alloy would be given for it.
+start() {
+  sed "s#^endpoint=.*#endpoint=$1#" "$tmp/start.sh" >"$tmp/start-one.sh"
+  bash "$tmp/start-one.sh" printenv ATLAS_EXEC_LOG_ENDPOINT 2>/dev/null || echo "exit $?"
+}
+cp "$tmp/dns" "$tmp/dns.both"
+check "a name becomes its IPv4 address" "$(start http://collector.invalid:4318)" http://127.0.0.1:4318
+check "an address stays" "$(start http://127.0.0.1:4318)" http://127.0.0.1:4318
+check "an https name stays" "$(start https://collector.invalid:4318/x)" https://collector.invalid:4318/x
+printf 'name: collector.invalid\nipv6_address: fd00::1\n' >"$tmp/dns"
+check "an IPv6-only name, with a path" "$(start http://collector.invalid/x)" 'http://[fd00::1]/x'
+: >"$tmp/dns"
+check "no answer: do not start" "$(start http://collector.invalid:4318)" "exit 1"
+mv "$tmp/dns.both" "$tmp/dns"
+
 touch "$tmp/got"
 receiver_up
 chmod 0000 "$tmp/rec"
@@ -131,6 +155,7 @@ alloy_up
 sleep 4
 receiver_up
 once "receiver down, Alloy killed and a rotation meanwhile" d1 d2 d3 d4
+check "a failed delivery is in the log" "$(grep -c -m1 'Exporting failed' "$tmp/alloy.log")" 1
 once "nothing was sent twice" a1 a2 b1 b2 b3 b4 c1 c2 c3 c4
 
 echo "$pass passed, $fail failed"
