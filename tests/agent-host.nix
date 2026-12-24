@@ -220,7 +220,10 @@ in
   };
   testPersonalOnlyNoWorkAgents = {
     expr = [
-      (lib.filter (lib.hasInfix "work") (lib.attrNames svc))
+      # "worktree" (worktree-target-reap) is not the work account.
+      (lib.filter (n: lib.hasInfix "work" (lib.replaceStrings [ "worktree" ] [ "" ] n)) (
+        lib.attrNames svc
+      ))
       (lib.attrNames hm.d.agentHost.accounts)
       (lib.hasInfix "projects/work" hm.programs.zsh.initContent)
     ];

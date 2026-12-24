@@ -7,9 +7,11 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-script="${CARGO_TARGET_REAP:-$here/../modules/rust/cargo-target-reap.sh}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+# The service script is the shared library plus the script, joined as modules/rust/rust.nix joins them.
+script="$tmp/cargo-target-reap"
+cat "$here/../modules/rust/cargo-target-lib.sh" "$here/../modules/rust/cargo-target-reap.sh" >"$script"
 pass=0
 fail=0
 
