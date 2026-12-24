@@ -179,6 +179,10 @@ test-claude-atlas-mcp-wire:
 test-cargo-target-reap:
     bash tests/cargo-target-reap.sh
 
+# Behaviour tests for the finished-worktree cargo target reaper (temp git repos with local bare remotes; Linux; needs git, gawk, no nix).
+test-worktree-target-reap:
+    bash tests/worktree-target-reap.sh
+
 # Behaviour tests for the second-brain clone/pull script (local bare repos; needs git, no nix).
 test-second-brain-sync:
     bash tests/second-brain-sync.sh

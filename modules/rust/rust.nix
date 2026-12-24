@@ -66,7 +66,26 @@ let
       pkgs.findutils
       pkgs.gnugrep
     ];
-    text = builtins.readFile ./cargo-target-reap.sh;
+    text = builtins.readFile ./cargo-target-lib.sh + builtins.readFile ./cargo-target-reap.sh;
+  };
+
+  # Linux only: every agent session's worktree builds its own target/, and the
+  # 30-day sweep lets those of merged pull requests pile up. This daily pass
+  # removes the target dirs (nothing else) of linked worktrees that are finished
+  # and not in use. Rules in the script; behaviour tests in
+  # tests/worktree-target-reap.sh.
+  worktree-target-reap = pkgs.writeShellApplication {
+    name = "worktree-target-reap";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gawk
+      pkgs.git
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.openssh
+    ];
+    text = builtins.readFile ./cargo-target-lib.sh + builtins.readFile ./worktree-target-reap.sh;
   };
 in
 lib.mkMerge [
@@ -173,6 +192,28 @@ lib.mkMerge [
       Timer = {
         OnCalendar = "Sun 11:00";
         # A host that was off on Sunday sweeps at its next boot.
+        Persistent = true;
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    # Daily: the cargo target dirs of merged, idle worktrees.
+    systemd.user.services.worktree-target-reap = {
+      Unit.Description = "Remove the cargo target dirs of finished git worktrees";
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${worktree-target-reap}/bin/worktree-target-reap";
+        StandardOutput = "append:${sweepLogDir}/worktree-target-reap.out.log";
+        StandardError = "append:${sweepLogDir}/worktree-target-reap.err.log";
+        Nice = 19;
+        IOSchedulingClass = "idle";
+      };
+    };
+
+    systemd.user.timers.worktree-target-reap = {
+      Unit.Description = "Daily removal of finished git worktrees' cargo target dirs";
+      Timer = {
+        OnCalendar = "*-*-* 05:40";
         Persistent = true;
       };
       Install.WantedBy = [ "timers.target" ];

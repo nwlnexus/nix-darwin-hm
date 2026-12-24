@@ -89,6 +89,34 @@ in
         true
       ];
     };
+  # Daily: the cargo target dirs of merged, idle worktrees (behaviour in tests/worktree-target-reap.sh).
+  testWorktreeTargetReap =
+    let
+      svc = hm.systemd.user.services.worktree-target-reap.Service;
+      timer = hm.systemd.user.timers.worktree-target-reap;
+    in
+    {
+      expr = [
+        svc.Type
+        (map (c: lib.last (lib.splitString "/" c)) svc.ExecStart)
+        svc.Nice
+        svc.IOSchedulingClass
+        svc.StandardOutput
+        timer.Timer.OnCalendar
+        timer.Timer.Persistent
+        timer.Install.WantedBy
+      ];
+      expected = [
+        "oneshot"
+        [ "worktree-target-reap" ]
+        19
+        "idle"
+        "append:/home/nwilliams-lucas/.cache/cargo-sweep/worktree-target-reap.out.log"
+        "*-*-* 05:40"
+        true
+        [ "timers.target" ]
+      ];
+    };
   testStarshipVariable = {
     expr = hm.home.sessionVariables.STARSHIP_LOG;
     expected = "error";
