@@ -97,7 +97,7 @@ in
   };
   testExecLogService = {
     expr = {
-      inherit (execLog.systemd.services.atlas-exec-log.serviceConfig)
+      inherit (execLog.systemd.services.olympus-exec-record.serviceConfig)
         DynamicUser
         SupplementaryGroups
         StateDirectoryMode
