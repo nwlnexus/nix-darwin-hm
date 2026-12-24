@@ -116,7 +116,8 @@ in
       }
     '';
 
-    systemd.services.atlas-exec-log = {
+    # Not `atlas-exec-…`: atlas's root helper stops every unit of that name when it starts (its own command units).
+    systemd.services.olympus-exec-record = {
       description = "Ship the atlas exec record";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" ];

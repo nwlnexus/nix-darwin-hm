@@ -27,7 +27,7 @@ sm='(import ./tests/lib/linux-exec-log.nix (builtins.getFlake (toString ./.)) { 
 nix eval --impure --raw --expr "$sm.d.atlasExecLog.alloyConfig" >"$tmp/orig.alloy"
 pkg() { nix build --impure --no-link --print-out-paths --expr "$1" | tail -n 1; }
 nixpkgs='(import (builtins.getFlake (toString ./.)).inputs.nixpkgs-stable { system = "x86_64-linux"; })'
-alloy="$(nix eval --impure --raw --expr "$sm.systemd.services.atlas-exec-log.serviceConfig.ExecStart" | cut -d' ' -f1)"
+alloy="$(nix eval --impure --raw --expr "$sm.systemd.services.olympus-exec-record.serviceConfig.ExecStart" | cut -d' ' -f1)"
 nix build --no-link "${alloy%/bin/*}" 2>/dev/null || pkg "(import (builtins.getFlake (toString ./.)).inputs.system-manager.inputs.nixpkgs { system = \"x86_64-linux\"; }).grafana-alloy" >/dev/null
 lokibin="$(pkg "$nixpkgs.grafana-loki")/bin/loki"
 remote="$(pkg "$nixpkgs.systemd")/lib/systemd/systemd-journal-remote"
