@@ -1,5 +1,5 @@
 # Scheduled jobs of the agent harness that run scripts from the private olympus-sdk input (epic olympus-sdk#558).
-# Both are Linux systemd user timers on the one host that runs them (ai-agent-host); on macOS they are no-ops
+# All are Linux systemd user timers on the one host that runs them (ai-agent-host); on macOS they are no-ops
 # (nothing sets the options there).
 #
 #   readout     (#573)  weekly: `readout.py --issue` writes the "Agent readout: week of <start>" issue in
@@ -10,6 +10,10 @@
 #   goalRunner  (#572)  every 15 minutes (counted from the end of the last pass): one pass over `agent:goal`
 #                       issues. The script and its guard.py come from the store; the working directory is the
 #                       olympus-sdk checkout.
+#   managedAgents (olympus-sdk#1691)  one timer per managed agent (`managed-agent-<name>`): one pass of
+#                       scripts/managed-agents/managed_agent.py as that agent's own identity, enrolled by hand in
+#                       ~/.config/atlas-agents/<name>. Not enrolled yet: the unit is skipped. Each pass comments on
+#                       the reports issue in olympus-sdk. Pausing an agent is done in IRIS, not here.
 {
   config,
   lib,
@@ -55,53 +59,96 @@ in
   options.d.agentHost.jobs = {
     readout.enable = lib.mkEnableOption "the weekly agent readout issue (olympus-sdk#573)";
     goalRunner.enable = lib.mkEnableOption "the headless goal runner timer (olympus-sdk#572)";
-  };
-
-  config = lib.mkIf (config.d.agentHost.enable && !isDarwin) {
-    systemd.user.services.agent-readout = lib.mkIf cfg.readout.enable {
-      Unit.Description = "Weekly agent readout issue";
-      Service = {
-        Type = "oneshot";
-        Environment = env;
-        ExecStart = "${withAccountEnv} ${python} ${sdk}/scripts/agent-readout/readout.py --issue";
-        TimeoutStartSec = "30min";
+    managedAgents = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = {
+        disk = "*-*-* 13:00:00 UTC";
       };
-    };
-    systemd.user.timers.agent-readout = lib.mkIf cfg.readout.enable {
-      Unit.Description = "Weekly agent readout (Tuesday, after the week closes)";
-      Timer = {
-        OnCalendar = "Tue *-*-* 14:17:00 UTC";
-        Persistent = true;
-      };
-      Install.WantedBy = [ "timers.target" ];
-    };
-
-    systemd.user.services.goal-runner = lib.mkIf cfg.goalRunner.enable {
-      Unit = {
-        Description = "HW14 headless goal runner (one pass over agent:goal issues)";
-        After = [ "network-online.target" ];
-      };
-      Service = {
-        Type = "oneshot";
-        Environment = env;
-        WorkingDirectory = "${home}/projects/personal/olympus-sdk";
-        ExecStart = "${withAccountEnv} ${python} ${sdk}/scripts/goal-runner/goal_runner.py --timeout 14400";
-        # The runner exits 3 for a stuck goal (reported on the issue); only runner errors mark the unit failed.
-        SuccessExitStatus = 3;
-        # Must exceed --timeout plus the report; KillMode=mixed lets the runner stop its session cleanly.
-        TimeoutStartSec = "5h";
-        KillMode = "mixed";
-        TimeoutStopSec = 150;
-      };
-    };
-    systemd.user.timers.goal-runner = lib.mkIf cfg.goalRunner.enable {
-      Unit.Description = "HW14 goal runner every 15 minutes";
-      Timer = {
-        OnBootSec = "10min";
-        OnUnitInactiveSec = "15min";
-        RandomizedDelaySec = 60;
-      };
-      Install.WantedBy = [ "timers.target" ];
+      description = "Managed agents to run on this host: name (a pass of olympus-sdk scripts/managed-agents) to systemd OnCalendar.";
     };
   };
+
+  config = lib.mkIf (config.d.agentHost.enable && !isDarwin) (
+    lib.mkMerge [
+      {
+        systemd.user.services.agent-readout = lib.mkIf cfg.readout.enable {
+          Unit.Description = "Weekly agent readout issue";
+          Service = {
+            Type = "oneshot";
+            Environment = env;
+            ExecStart = "${withAccountEnv} ${python} ${sdk}/scripts/agent-readout/readout.py --issue";
+            TimeoutStartSec = "30min";
+          };
+        };
+        systemd.user.timers.agent-readout = lib.mkIf cfg.readout.enable {
+          Unit.Description = "Weekly agent readout (Tuesday, after the week closes)";
+          Timer = {
+            OnCalendar = "Tue *-*-* 14:17:00 UTC";
+            Persistent = true;
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+
+        systemd.user.services.goal-runner = lib.mkIf cfg.goalRunner.enable {
+          Unit = {
+            Description = "HW14 headless goal runner (one pass over agent:goal issues)";
+            After = [ "network-online.target" ];
+          };
+          Service = {
+            Type = "oneshot";
+            Environment = env;
+            WorkingDirectory = "${home}/projects/personal/olympus-sdk";
+            ExecStart = "${withAccountEnv} ${python} ${sdk}/scripts/goal-runner/goal_runner.py --timeout 14400";
+            # The runner exits 3 for a stuck goal (reported on the issue); only runner errors mark the unit failed.
+            SuccessExitStatus = 3;
+            # Must exceed --timeout plus the report; KillMode=mixed lets the runner stop its session cleanly.
+            TimeoutStartSec = "5h";
+            KillMode = "mixed";
+            TimeoutStopSec = 150;
+          };
+        };
+        systemd.user.timers.goal-runner = lib.mkIf cfg.goalRunner.enable {
+          Unit.Description = "HW14 goal runner every 15 minutes";
+          Timer = {
+            OnBootSec = "10min";
+            OnUnitInactiveSec = "15min";
+            RandomizedDelaySec = 60;
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+      }
+      {
+        systemd.user.services = lib.mapAttrs' (
+          name: _:
+          lib.nameValuePair "managed-agent-${name}" {
+            Unit = {
+              Description = "Managed agent ${name}: one pass over its hosts (olympus-sdk#1691)";
+              After = [ "network-online.target" ];
+              ConditionPathExists = "${home}/.config/atlas-agents/${name}/delegate.json";
+            };
+            Service = {
+              Type = "oneshot";
+              Environment = env;
+              ExecStart = "${withAccountEnv} ${python} ${sdk}/scripts/managed-agents/managed_agent.py ${name}";
+              # 3: the pass ran and its report names a problem; only runner errors mark the unit failed.
+              SuccessExitStatus = 3;
+              TimeoutStartSec = "6h";
+            };
+          }
+        ) cfg.managedAgents;
+        systemd.user.timers = lib.mapAttrs' (
+          name: calendar:
+          lib.nameValuePair "managed-agent-${name}" {
+            Unit.Description = "Managed agent ${name} (olympus-sdk#1691)";
+            Timer = {
+              OnCalendar = calendar;
+              Persistent = true;
+            };
+            Install.WantedBy = [ "timers.target" ];
+          }
+        ) cfg.managedAgents;
+      }
+    ]
+  );
 }

@@ -47,10 +47,14 @@
       };
 
       # Scheduled agent jobs (home/agent-host/agent-jobs.nix): the weekly readout issue (olympus-sdk#573) and the
-      # headless goal runner (#572). Only this host runs them.
+      # headless goal runner (#572), and the managed agents (#1691). Only this host runs them.
       d.agentHost.jobs = {
         readout.enable = true;
         goalRunner.enable = true;
+        managedAgents = {
+          disk = "*-*-* 13:00:00 UTC";
+          updates = "Fri *-*-* 14:00:00 UTC";
+        };
       };
 
       # Read-only kubectl through the Tailscale operator's API-server proxy (olympus-sdk#935): context

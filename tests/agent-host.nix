@@ -405,6 +405,37 @@ in
       3
     ];
   };
+  # Managed agents (olympus-sdk#1691): one timer each, skipped until the agent is enrolled on the host.
+  testManagedAgents = {
+    expr =
+      let
+        t = hm.systemd.user.timers;
+        s = hm.systemd.user.services;
+      in
+      [
+        (lib.filter (lib.hasPrefix "managed-agent-") (lib.attrNames t))
+        (str t.managed-agent-disk.Timer.OnCalendar)
+        (str t.managed-agent-updates.Timer.OnCalendar)
+        (lib.hasSuffix "/scripts/managed-agents/managed_agent.py disk" (
+          str s.managed-agent-disk.Service.ExecStart
+        ))
+        (lib.hasInfix "agent-job-env" (str s.managed-agent-disk.Service.ExecStart))
+        s.managed-agent-disk.Service.SuccessExitStatus
+        (str s.managed-agent-updates.Unit.ConditionPathExists)
+      ];
+    expected = [
+      [
+        "managed-agent-disk"
+        "managed-agent-updates"
+      ]
+      "*-*-* 13:00:00 UTC"
+      "Fri *-*-* 14:00:00 UTC"
+      true
+      true
+      3
+      "${h}/.config/atlas-agents/updates/delegate.json"
+    ];
+  };
   testAgentJobsOffByDefault = {
     expr =
       let
