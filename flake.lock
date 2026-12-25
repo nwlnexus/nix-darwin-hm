@@ -357,11 +357,11 @@
     "olympus-sdk": {
       "flake": false,
       "locked": {
-        "lastModified": 1798151228,
-        "narHash": "sha256-k+zqXlKTgmdXWxyyU8Wn5LTKN6uLt8/qDnDTr+j8dyo=",
+        "lastModified": 1798180098,
+        "narHash": "sha256-3MKcWI19GLmQDBMa3GrX/3V1vhhyVvBskfcnVTRxMJg=",
         "ref": "main",
-        "rev": "bc6f64791abded700a536b60dff407b6e6f21aae",
-        "revCount": 2464,
+        "rev": "7c51729b42fc6aef07ad3a76098c7c79c42072e1",
+        "revCount": 2481,
         "type": "git",
         "url": "ssh://git@github.com/nwlnexus/olympus-sdk"
       },
