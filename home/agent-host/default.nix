@@ -118,6 +118,17 @@ in
       default = { };
     };
 
+    sudoGuard = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "Root work on this host goes through the fleet tool.";
+      description = ''
+        Turns on the agent-harness plugin's sudo-guard hook: visible root commands in agent sessions are refused.
+        The text is added to the refusal and names this host's own way to do root work. `null` leaves it off.
+        A signpost only: the hook cannot see root commands inside a script.
+      '';
+    };
+
     gitnexus.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -182,6 +193,11 @@ in
     home.sessionVariables = {
       CLAUDE_CONFIG_DIR = claudeDir cfg.defaultAccount;
       CODEX_HOME = codexDir cfg.defaultAccount;
+    };
+
+    # Its existence turns the hook on (agent-harness hooks/sudo-guard.sh).
+    xdg.configFile."agent-harness/sudo-guard" = lib.mkIf (cfg.sudoGuard != null) {
+      text = cfg.sudoGuard + "\n";
     };
 
     # Per account: /brain command, only where the second-brain checkout exists (off on a work-only host). Skills,

@@ -46,6 +46,11 @@
         };
       };
 
+      # Agent sessions here do not run root commands themselves (olympus-sdk#1736).
+      d.agentHost.sudoGuard = ''
+        Root work on this host goes through atlas: fleet_catalogue lists what you may run here, and fleet_run with
+        command "propose" asks the owner to approve anything else.'';
+
       # Scheduled agent jobs (home/agent-host/agent-jobs.nix): the weekly readout issue (olympus-sdk#573) and the
       # headless goal runner (#572), and the managed agents (#1691). Only this host runs them.
       d.agentHost.jobs = {

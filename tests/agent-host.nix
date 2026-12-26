@@ -9,6 +9,11 @@ let
   str = v: lib.concatStringsSep " " (map toString (lib.toList v));
 in
 {
+  # The marker file that turns on the sudo-guard hook, with the host's own route to root work in it.
+  testSudoGuard = {
+    expr = lib.hasInfix "goes through atlas" hm.xdg.configFile."agent-harness/sudo-guard".text;
+    expected = true;
+  };
   testRemoteControlUnits = {
     expr = lib.sort lib.lessThan (lib.attrNames (lib.filterAttrs (n: _: lib.hasInfix "-rc-" n) svc));
     expected = [
