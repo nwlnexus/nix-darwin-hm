@@ -94,6 +94,7 @@ in
     expr = {
       inherit (sm.systemd.services.olympus-switch) restartIfChanged wantedBy;
       inherit (sm.systemd.services.olympus-switch.serviceConfig) Type;
+      stopOnRemoval = sm.systemd.services.olympus-switch.unitConfig.X-StopOnRemoval;
       gate = lib.sort lib.lessThan (
         lib.filter (lib.hasPrefix "olympus/") (lib.attrNames sm.environment.etc)
       );
@@ -102,6 +103,7 @@ in
       restartIfChanged = false;
       wantedBy = [ ];
       Type = "oneshot";
+      stopOnRemoval = false;
       gate = [
         "olympus/root-gate"
         "olympus/root-unlock"

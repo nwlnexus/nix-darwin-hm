@@ -12,6 +12,10 @@ let
     name: vars:
     pkgs.writeShellApplication {
       inherit name;
+      runtimeInputs = [
+        pkgs.diffutils
+        pkgs.gitMinimal
+      ];
       text = lib.toShellVars vars + "\n" + builtins.readFile (./host-root + "/${name}.sh");
     };
 in

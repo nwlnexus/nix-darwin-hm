@@ -1,7 +1,7 @@
 # /etc/olympus/root-unlock (root, through sudo WITH the owner's password): unlock ./gate.sh for 30 minutes.
 # Needs neither the network nor Hermes. Calling it again starts a new 30 minutes.
 #
-# Set by ./default.nix: STATE_DIR, UPTIME_FILE and PATH.
+# Set by ./default.nix: STATE_DIR, UPTIME_FILE, CGROUP_FILE and PATH.
 set -euo pipefail
 
 reason="${*:-}"
@@ -14,12 +14,18 @@ fi
   exit 1
 }
 
+# A command the gate runs is root already and would need no password to add another 30 minutes.
+if grep -q '/olympus-root-' "$CGROUP_FILE"; then
+  echo "root-unlock: not from inside root-run; the owner unlocks again with the password" >&2
+  exit 1
+fi
+
 now="$(cut -d. -f1 "$UPTIME_FILE")"
 [[ "$now" =~ ^[0-9]{1,12}$ ]] || {
   echo "root-unlock: cannot read the time since boot; nothing unlocked" >&2
   exit 1
 }
-logger -t olympus-root -- "unlocked for 30 minutes: user=${SUDO_USER:-?} reason=$(printf '%q' "$reason")"
+logger --size 64KiB -t olympus-root -- "unlocked for 30 minutes: user=${SUDO_USER:-?} reason=$(printf '%q' "$reason")"
 umask 022
 mkdir -p "$STATE_DIR"
 rm -f "$STATE_DIR/until"

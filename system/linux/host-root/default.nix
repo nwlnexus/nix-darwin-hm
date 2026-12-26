@@ -29,13 +29,14 @@ let
       '';
       checkPhase = ''
         ${pkgs.stdenv.shellDryRun} "$target"
-        ${lib.getExe pkgs.shellcheck-minimal} -e SC2154 "$target"
+        ${lib.getExe pkgs.shellcheck-minimal} -e SC2154,SC2034 "$target"
       '';
     };
   # The commands run through the gate see this PATH too, so it holds Ubuntu's directories.
   gateVars = {
     STATE_DIR = "/run/olympus-root";
     UPTIME_FILE = "/proc/uptime";
+    CGROUP_FILE = "/proc/self/cgroup";
     PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
   };
 in
@@ -54,8 +55,9 @@ in
       description = "Apply the merged main of ${cfg.repo} to this host";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
-      # A switch that changes this unit must not restart it: it is the one running.
+      # A switch that changes or removes this unit must not restart or stop it: it is the one running.
       restartIfChanged = false;
+      unitConfig.X-StopOnRemoval = false;
       environment.NIX_CONFIG = "extra-experimental-features = nix-command flakes";
       environment.HOME = "/root";
       serviceConfig = {

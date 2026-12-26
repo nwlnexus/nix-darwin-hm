@@ -12,6 +12,17 @@ set -euo pipefail
 }
 export NIX_CONFIG="extra-experimental-features = nix-command flakes"
 
+# Built as this user first: a private flake input is fetched with the user's SSH key, which root does not have. The job
+# then finds it in the store, and a config that does not build never reaches root. When main moves in between, the job
+# takes the newer commit, or fails and changes nothing.
+rev="$(git ls-remote "https://github.com/$REPO" refs/heads/main | cut -f1)"
+[[ "$rev" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "could not read the commit of main in $REPO; nothing changed" >&2
+  exit 1
+}
+echo "==> build: $HOST at $rev"
+nix build --no-link "github:$REPO/$rev#systemConfigs.$HOST" "github:$REPO/$rev#system-manager"
+
 echo "==> system: olympus-switch.service"
 if ! sudo -n /usr/bin/systemctl start olympus-switch.service; then
   echo "the system half failed; its log: journalctl -u olympus-switch.service -n 50" >&2
@@ -27,10 +38,11 @@ echo "==> home: $USER@$HOST at $rev"
 new="$(nix build --no-link --print-out-paths "github:$REPO/$rev#homeConfigurations.\"$USER@$HOST\".activationPackage")"
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 for tool in claude codex; do
-  for u in "$units/$tool"-rc-*.service "$new/home-files/.config/systemd/user/$tool"-rc-*.service; do
+  # The units and their drop-in directories.
+  for u in "$units/$tool"-rc-*.service* "$new/home-files/.config/systemd/user/$tool"-rc-*.service*; do
     [ -e "$u" ] || continue
     name="$(basename "$u")"
-    if ! cmp -s "$units/$name" "$new/home-files/.config/systemd/user/$name"; then
+    if ! diff -rq "$units/$name" "$new/home-files/.config/systemd/user/$name" >/dev/null 2>&1; then
       echo "the system half is done, but the home half changes the session service ($name) and would restart it." >&2
       echo "nothing in the home was changed. The owner runs, from a terminal outside a session: scripts/linux-switch.sh" >&2
       exit 3
