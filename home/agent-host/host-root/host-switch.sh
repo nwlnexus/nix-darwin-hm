@@ -12,16 +12,19 @@ set -euo pipefail
 }
 export NIX_CONFIG="extra-experimental-features = nix-command flakes"
 
-# Built as this user first: a private flake input is fetched with the user's SSH key, which root does not have. The job
-# then finds it in the store, and a config that does not build never reaches root. When main moves in between, the job
-# takes the newer commit, or fails and changes nothing.
+# Both halves are built as this user before anything changes. The home build comes first and is what puts the private
+# flake input in the store: it is fetched with the user's SSH key, which the root job does not have (building the system
+# alone only reads it, tested). When main moves in between, the job takes the newer commit, or fails and changes nothing.
 rev="$(git ls-remote "https://github.com/$REPO" refs/heads/main | cut -f1)"
 [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || {
   echo "could not read the commit of main in $REPO; nothing changed" >&2
   exit 1
 }
-echo "==> build: $HOST at $rev"
+build_home() { nix build --no-link --print-out-paths "github:$REPO/$1#homeConfigurations.\"$USER@$HOST\".activationPackage"; }
+echo "==> build: $USER@$HOST and $HOST at $rev"
+new="$(build_home "$rev")"
 nix build --no-link "github:$REPO/$rev#systemConfigs.$HOST" "github:$REPO/$rev#system-manager"
+built="$rev"
 
 echo "==> system: olympus-switch.service"
 if ! sudo -n /usr/bin/systemctl start olympus-switch.service; then
@@ -35,11 +38,11 @@ rev="$(cat "$REV_FILE")"
 }
 
 echo "==> home: $USER@$HOST at $rev"
-new="$(nix build --no-link --print-out-paths "github:$REPO/$rev#homeConfigurations.\"$USER@$HOST\".activationPackage")"
+[ "$rev" = "$built" ] || new="$(build_home "$rev")"
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 for tool in claude codex; do
   # The units and their drop-in directories.
-  for u in "$units/$tool"-rc-*.service* "$new/home-files/.config/systemd/user/$tool"-rc-*.service*; do
+  for u in "$units/$tool"-rc-*.service{,.d} "$new/home-files/.config/systemd/user/$tool"-rc-*.service{,.d}; do
     [ -e "$u" ] || continue
     name="$(basename "$u")"
     if ! diff -rq "$units/$name" "$new/home-files/.config/systemd/user/$name" >/dev/null 2>&1; then

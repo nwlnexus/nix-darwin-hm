@@ -130,11 +130,20 @@ echo "$sha" >"$tmp/rt/rev"
 run $switch
 check "host-switch: both halves" "$rc" 0
 has "host-switch: starts the job" "$(cat "$log")" "sudo -n /usr/bin/systemctl start olympus-switch.service"
-check "host-switch: builds before the job" "$(grep -nE '^(nix|sudo)' "$log" | head -n 1 | cut -d: -f2-)" "nix build --no-link github:o/r/$sha#systemConfigs.h github:o/r/$sha#system-manager"
+check "host-switch: builds the home, then the system, then starts the job" \
+  "$(grep -oE '^(nix build .*(homeConfigurations|systemConfigs)|sudo)' "$log" | sed 's/.*\(homeC\|systemC\|sudo\).*/\1/' | tr '\n' ' ')" "homeC systemC sudo "
 has "host-switch: home at the same commit" "$(cat "$log")" "github:o/r/$sha#homeConfigurations.\"u@h\".activationPackage"
 has "host-switch: activates" "$(cat "$log")" "activate backup"
 SUDO_RC=1 run $switch
-check "host-switch: stops when the job fails" "$rc $(grep -c homeConfigurations "$log" || true)" "1 0"
+check "host-switch: stops when the job fails" "$rc $(grep -c '^activate' "$log" || true)" "1 0"
+newer=89abcdef0123456789abcdef0123456789abcdef
+echo "$newer" >"$tmp/rt/rev"
+run $switch
+check "host-switch: main moved, so the home follows the job" "$rc $(grep -c "$newer#homeConfigurations" "$log" || true)" "0 1"
+echo "$sha" >"$tmp/rt/rev"
+echo old >"$tmp/home/$units/claude-rc-p.service.backup"
+run $switch
+check "host-switch: a leftover backup file is no change" "$rc" 0
 LS_REMOTE="" run $switch
 check "host-switch: no commit, no job" "$rc $(grep -c '^sudo' "$log" || true)" "1 0"
 echo changed >"$NEW/home-files/$units/claude-rc-p.service"
