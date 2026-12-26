@@ -170,5 +170,41 @@ has "root-run --lock" "$(cat "$log")" "root-gate lock"
 run $rootrun -x
 check "root-run: unknown option" "$rc" 2
 
+# sudo-check: SUDO is a stub that prints $LIST for -l, lets `true` through with $TRUE and answers for root-gate with $GATE.
+# shellcheck disable=SC2016 # expanded by the stub
+stub fakesudo 'case "$*" in
+  "-k -n -l") [ -n "${LIST:-}" ] || exit 1; printf "User t may run:\n    (ALL : ALL) ALL\n    %s\n" "$LIST" ;;
+  "-k -n /usr/bin/true") [ -n "${TRUE:-}" ] ;;
+  "-k -n /etc/olympus/root-gate status") [ -n "${GATE:-}" ] ;;
+  *) echo "unexpected: $*" >>"$LOG"; exit 1 ;;
+esac'
+# shellcheck disable=SC2016 # expanded by the stub
+stub python3 'echo "python3 $*" >>"$LOG"; cat >>"$LOG"; exit "${SEND_RC:-0}"'
+export SUDO="$bin/fakesudo" REPORTER=/r.py CONFIG_DIR=/c
+sudocheck=home/agent-host/host-root/sudo-check.sh
+outcome() { sed 1d "$log" | jq -r .outcome; }
+two="/usr/bin/systemctl start olympus-switch.service, /etc/olympus/root-gate"
+export GATE=1
+LIST="(root) NOPASSWD: $two" run $sudocheck
+check "sudo-check: only the two agreed commands" "$rc $(outcome)" "0 ok"
+has "sudo-check: sent as this host's agent" "$(cat "$log")" "python3 /r.py --config-dir /c"
+LIST="(root) NOPASSWD: $two" TRUE=1 run $sudocheck
+check "sudo-check: sudo true works" "$rc $(outcome)" "0 failed"
+for more in "(ALL : ALL) NOPASSWD: ALL" "(root) NOPASSWD: $two, /usr/bin/bash" "(daemon) NOPASSWD: ALL" \
+  "(ALL : ALL) NOPASSWD: /etc/olympus/root-gate" "(root) NOPASSWD: $two, /etc/olympus/root-unlock" \
+  "(ALL : ALL) NOPASSWD: ALL, NOSETENV: PASSWD: /usr/bin/true" "(root) PASSWD: /usr/bin/ls, NOPASSWD: /usr/bin/cat" \
+  "(root) SETENV: NOPASSWD: $two" "(root) NOPASSWD: /usr/bin/systemctl"; do
+  LIST="$(printf '(root) NOPASSWD: %s\n    %s' "$two" "$more")" run $sudocheck
+  check "sudo-check: open: $more" "$(outcome)" failed
+done
+run $sudocheck
+check "sudo-check: no list, so no ok" "$(outcome)" attention
+LIST="(root) NOPASSWD: /etc/olympus/root-gate" run $sudocheck
+check "sudo-check: the switch job's exception is missing" "$(outcome)" attention
+GATE="" LIST="(root) NOPASSWD: $two" run $sudocheck
+check "sudo-check: root-gate does not answer" "$(outcome)" attention
+LIST="(root) NOPASSWD: $two" SEND_RC=1 run $sudocheck
+check "sudo-check: a report not sent fails the unit" "$rc" 1
+
 [ "$fail" = 0 ] && echo "all passed"
 exit "$fail"
