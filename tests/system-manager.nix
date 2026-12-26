@@ -89,6 +89,28 @@ in
     expected = [ ];
   };
 
+  # The switch job (olympus-sdk#1736): never restarted by the switch it runs, never started by one.
+  testSwitchJob = {
+    expr = {
+      inherit (sm.systemd.services.olympus-switch) restartIfChanged wantedBy;
+      inherit (sm.systemd.services.olympus-switch.serviceConfig) Type;
+      stopOnRemoval = sm.systemd.services.olympus-switch.unitConfig.X-StopOnRemoval;
+      gate = lib.sort lib.lessThan (
+        lib.filter (lib.hasPrefix "olympus/") (lib.attrNames sm.environment.etc)
+      );
+    };
+    expected = {
+      restartIfChanged = false;
+      wantedBy = [ ];
+      Type = "oneshot";
+      stopOnRemoval = false;
+      gate = [
+        "olympus/root-gate"
+        "olympus/root-unlock"
+      ];
+    };
+  };
+
   # The exec record shipper (olympus-sdk#1656). ai-agent-host has it whenever the private input names a collector
   # (CI's stub does not). Behaviour: tests/atlas-exec-log-linux.sh.
   testExecLogOnWithCollector = {

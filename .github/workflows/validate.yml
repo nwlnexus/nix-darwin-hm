@@ -70,6 +70,7 @@ jobs:
           just test-ci-runner-wipe;
           just test-cargo-target-reap;
           just test-worktree-target-reap;
+          just test-host-root;
           just test-atlas-exec-log;
           just test-atlas-exec-log-linux;
           just test-work-only-private-input'

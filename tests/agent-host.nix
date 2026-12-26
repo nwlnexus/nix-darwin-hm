@@ -14,6 +14,23 @@ in
     expr = lib.hasInfix "goes through atlas" hm.xdg.configFile."agent-harness/sudo-guard".text;
     expected = true;
   };
+  testHostRootCommands = {
+    expr = lib.sort lib.lessThan (
+      lib.filter (
+        n:
+        lib.elem n [
+          "host-switch"
+          "root-run"
+          "root-unlock"
+        ]
+      ) (map lib.getName hm.home.packages)
+    );
+    expected = [
+      "host-switch"
+      "root-run"
+      "root-unlock"
+    ];
+  };
   testRemoteControlUnits = {
     expr = lib.sort lib.lessThan (lib.attrNames (lib.filterAttrs (n: _: lib.hasInfix "-rc-" n) svc));
     expected = [

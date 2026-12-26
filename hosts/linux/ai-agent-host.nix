@@ -49,7 +49,11 @@
       # Agent sessions here do not run root commands themselves (olympus-sdk#1736).
       d.agentHost.sudoGuard = ''
         Root work on this host goes through atlas: fleet_catalogue lists what you may run here, and fleet_run with
-        command "propose" asks the owner to approve anything else.'';
+        command "propose" asks the owner to approve anything else. host-switch applies merged main of nix-darwin-hm.
+        When atlas or Hermes is down, the owner can open root for 30 minutes (root-unlock); then use: root-run COMMAND.'';
+
+      # host-switch, root-run and root-unlock; the root side is d.hostRoot below.
+      d.agentHost.hostRoot.enable = true;
 
       # Scheduled agent jobs (home/agent-host/agent-jobs.nix): the weekly readout issue (olympus-sdk#573) and the
       # headless goal runner (#572), and the managed agents (#1691). Only this host runs them.
@@ -88,6 +92,9 @@
     in
     {
       nixpkgs.hostPlatform = "x86_64-linux";
+
+      # The switch job for merged main and the 30-minute root unlock (olympus-sdk#1736).
+      d.hostRoot.enable = true;
 
       # Ship the atlas exec record to the collector that takes this host's Claude telemetry (olympus-sdk#1656).
       d.atlasExecLog = lib.mkIf (builtins.pathExists telemetry) {

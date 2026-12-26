@@ -57,6 +57,7 @@ in
     ./memory-wiki-sync.nix
     ./agent-jobs.nix
     ./kubeconfig.nix
+    ./host-root.nix
   ];
 
   options.d.agentHost = {

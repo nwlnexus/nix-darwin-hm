@@ -211,6 +211,10 @@ test-atlas-exec-log:
 test-atlas-exec-log-linux:
     bash tests/atlas-exec-log-linux.sh
 
+# The switch job and the root unlock with stubbed git, nix, sudo and systemd (temp dirs only, no root; olympus-sdk#1736).
+test-host-root:
+    bash tests/host-root.sh
+
 # Dry walk of install.sh (macOS bootstrap) with stubbed curl/sudo/scutil; no nix needed.
 test-install-sh:
     bash tests/install-sh.sh
