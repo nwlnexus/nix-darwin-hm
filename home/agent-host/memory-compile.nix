@@ -28,7 +28,7 @@ let
       "memory-compile"
       [
         "--attention"
-        "-run: .*; skipping$|previous compile PR still open"
+        "-run: .*; skipping$|previous compile PR still open|drafter failed"
       ];
   run = pkgs.writeShellApplication {
     name = "memory-compile-run";
