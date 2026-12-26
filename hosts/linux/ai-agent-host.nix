@@ -60,6 +60,7 @@
       d.agentHost.jobs = {
         readout.enable = true;
         goalRunner.enable = true;
+        memoryReports.enable = true;
         managedAgents = {
           disk = "*-*-* 13:00:00 UTC";
           updates = "Fri *-*-* 14:00:00 UTC";
