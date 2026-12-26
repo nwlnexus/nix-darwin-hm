@@ -170,5 +170,32 @@ has "root-run --lock" "$(cat "$log")" "root-gate lock"
 run $rootrun -x
 check "root-run: unknown option" "$rc" 2
 
+# sudo-check: SUDO is a stub that lets through what matches $ALLOW.
+# shellcheck disable=SC2016 # expanded by the stub
+stub fakesudo 'case "$3 ${4:-}" in
+  "/etc/olympus/root-gate status") [ -z "${GATE:-}" ] || { echo "$GATE"; exit 0; } ;;
+  "/etc/olympus/root-unlock ") [[ ! "$3" =~ ${ALLOW:-^$} ]] || exit 2 ;;
+  *) [[ ! "$3" =~ ${ALLOW:-^$} ]] || exit 0 ;;
+esac
+exit 1'
+# shellcheck disable=SC2016 # expanded by the stub
+stub python3 'echo "python3 $*" >>"$LOG"; cat >>"$LOG"; exit "${SEND_RC:-0}"'
+export SUDO="$bin/fakesudo" REPORTER=/r.py CONFIG_DIR=/c
+sudocheck=home/agent-host/host-root/sudo-check.sh
+outcome() { sed 1d "$log" | jq -r .outcome; }
+GATE=locked run $sudocheck
+check "sudo-check: closed" "$rc $(outcome)" "0 ok"
+has "sudo-check: sent as this host's agent" "$(cat "$log")" "python3 /r.py --config-dir /c"
+GATE=locked ALLOW=. run $sudocheck
+check "sudo-check: everything open" "$rc $(outcome)" "0 failed"
+GATE=locked ALLOW=/rm$ run $sudocheck
+check "sudo-check: only rm open" "$(outcome)" failed
+GATE=locked ALLOW=unlock run $sudocheck
+check "sudo-check: root-unlock open" "$(outcome)" failed
+run $sudocheck
+check "sudo-check: sudo answers nothing, so no ok" "$(outcome)" attention
+GATE=locked SEND_RC=1 run $sudocheck
+check "sudo-check: a report not sent fails the unit" "$rc" 1
+
 [ "$fail" = 0 ] && echo "all passed"
 exit "$fail"

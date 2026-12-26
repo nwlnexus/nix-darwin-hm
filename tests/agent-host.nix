@@ -427,6 +427,19 @@ in
       3
     ];
   };
+  # The daily check that sudo is closed to the agents (olympus-sdk#1736): on with hostRoot, daily, as this host's agent.
+  testSudoCheck = {
+    expr = [
+      (str hm.systemd.user.timers.sudo-check.Timer.OnCalendar)
+      (lib.hasSuffix "/bin/sudo-check" (str hm.systemd.user.services.sudo-check.Service.ExecStart))
+      (str hm.systemd.user.services.sudo-check.Unit.ConditionPathExists)
+    ];
+    expected = [
+      "*-*-* 12:30:00 UTC"
+      true
+      "${h}/.config/atlas/delegate.json"
+    ];
+  };
   # Managed agents (olympus-sdk#1691): one timer each, skipped until the agent is enrolled on the host.
   testManagedAgents = {
     expr =
