@@ -2,7 +2,8 @@
 # small: Ubuntu keeps owning sshd, Tailscale, apt and users; this manages
 # Nix's config, GC, user lingering, an sshd hardening drop-in,
 # /dev/kvm access for mvmctl (./kvm.nix), and shipping the atlas exec
-# record (./atlas-exec-log.nix, off by default).
+# record (./atlas-exec-log.nix, off by default), and the switch job and
+# root unlock of an agent host (./host-root, off by default).
 {
   config,
   lib,
@@ -12,6 +13,7 @@
 {
   imports = [
     ./atlas-exec-log.nix
+    ./host-root
     ./kvm.nix
   ];
 
