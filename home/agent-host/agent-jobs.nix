@@ -2,18 +2,19 @@
 # All are Linux systemd user timers on the one host that runs them (ai-agent-host); on macOS they are no-ops
 # (nothing sets the options there).
 #
-#   readout     (#573)  weekly: `readout.py --issue` writes the "Agent readout: week of <start>" issue in
-#                       nwlnexus/olympus-sdk (idempotent). Needs gh logged in, the tailnet Prometheus, the
-#                       olympus-memory plugin's headersHelper and ~/.local/state/agent/denials.jsonl. It reads
-#                       its settings from config/claude/telemetry.json next to the script (the default --config
-#                       is repo-relative, so the store path works).
+#   readout     (#573)  weekly: `readout.py --report` sends the week to Olympus as a report of its own agent,
+#                       enrolled by hand in ~/.config/atlas-agents/agent-readout (olympus-sdk#1728; the same week
+#                       again changes nothing). Needs gh logged in, the tailnet Prometheus, the olympus-memory
+#                       plugin's headersHelper and ~/.local/state/agent/denials.jsonl. It reads its settings from
+#                       config/claude/telemetry.json next to the script (the default --config is repo-relative,
+#                       so the store path works).
 #   goalRunner  (#572)  every 15 minutes (counted from the end of the last pass): one pass over `agent:goal`
 #                       issues. The script and its guard.py come from the store; the working directory is the
 #                       olympus-sdk checkout.
 #   managedAgents (olympus-sdk#1691)  one timer per managed agent (`managed-agent-<name>`): one pass of
 #                       scripts/managed-agents/managed_agent.py as that agent's own identity, enrolled by hand in
-#                       ~/.config/atlas-agents/<name>. Not enrolled yet: the unit is skipped. Each pass comments on
-#                       the reports issue in olympus-sdk. Pausing an agent is done in IRIS, not here.
+#                       ~/.config/atlas-agents/<name>. Not enrolled yet: the unit is skipped. Each pass sends
+#                       its report to Olympus. Pausing an agent is done in IRIS, not here.
 {
   config,
   lib,
@@ -57,7 +58,7 @@ let
 in
 {
   options.d.agentHost.jobs = {
-    readout.enable = lib.mkEnableOption "the weekly agent readout issue (olympus-sdk#573)";
+    readout.enable = lib.mkEnableOption "the weekly agent readout, sent to Olympus as a report (olympus-sdk#573, #1728)";
     goalRunner.enable = lib.mkEnableOption "the headless goal runner timer (olympus-sdk#572)";
     managedAgents = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
@@ -73,11 +74,11 @@ in
     lib.mkMerge [
       {
         systemd.user.services.agent-readout = lib.mkIf cfg.readout.enable {
-          Unit.Description = "Weekly agent readout issue";
+          Unit.Description = "Weekly agent readout, as a report in Olympus";
           Service = {
             Type = "oneshot";
             Environment = env;
-            ExecStart = "${withAccountEnv} ${python} ${sdk}/scripts/agent-readout/readout.py --issue";
+            ExecStart = "${withAccountEnv} ${python} ${sdk}/scripts/agent-readout/readout.py --report";
             TimeoutStartSec = "30min";
           };
         };

@@ -377,7 +377,7 @@ in
       [
         (str t.agent-readout.Timer.OnCalendar)
         t.agent-readout.Timer.Persistent
-        (lib.hasSuffix "/scripts/agent-readout/readout.py --issue" (str s.agent-readout.Service.ExecStart))
+        (lib.hasSuffix "/scripts/agent-readout/readout.py --report" (str s.agent-readout.Service.ExecStart))
         (lib.hasInfix "CLAUDE_CONFIG_DIR=${h}/.claude-personal" (str s.agent-readout.Service.Environment))
         (str t.goal-runner.Timer.OnUnitInactiveSec)
         (str t.goal-runner.Timer.OnBootSec)
