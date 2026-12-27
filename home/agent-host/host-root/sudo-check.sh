@@ -51,7 +51,7 @@ else
   title="sudo is closed to agents"
 fi
 lines=("${open[@]}" "${shut[@]}")
-if [ "$outcome" = ok ]; then lines+=("Without a password: only the switch job and root-gate."); else lines+=("What to do: olympus-sdk#1736, step 5."); fi
+if [ "$outcome" = ok ]; then lines+=("Only the switch job and root-gate need no password."); else lines+=("What to do: olympus-sdk#1736, step 5."); fi
 text="$(printf '%s\n' "${lines[@]}")"
 printf '%s: %s\n%s\n' "$outcome" "$title" "$text"
 
