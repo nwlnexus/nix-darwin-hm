@@ -197,6 +197,8 @@ for more in "(ALL : ALL) NOPASSWD: ALL" "(root) NOPASSWD: $two, /usr/bin/bash" "
   LIST="$(printf '(root) NOPASSWD: %s\n    %s' "$two" "$more")" run $sudocheck
   check "sudo-check: open: $more" "$(outcome)" failed
 done
+LIST="(ALL : ALL) NOPASSWD: ALL" run $sudocheck
+has "sudo-check: names what is open, without the word that gets it hidden" "$(cat "$log")" "no password needed for: (ALL : ALL) ALL"
 run $sudocheck
 check "sudo-check: no list, so no ok" "$(outcome)" attention
 LIST="(root) NOPASSWD: /etc/olympus/root-gate" run $sudocheck
