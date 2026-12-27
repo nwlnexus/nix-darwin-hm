@@ -3,7 +3,7 @@
 # unchanged (`just check-darwin`). The home-manager side (assertions, defaults) is home/server.nix.
 #
 # What it does:
-# - Profiles: no GUI profiles (gui-small, gui-full, business, gaming are asserted off); base and dev stay.
+# - Profiles: no GUI profiles (gui-small, gui-full, business are asserted off); base and dev stay.
 #   The always-on iTerm2 and Obsidian casks are dropped.
 # - Tailscale: the Homebrew formula (d.profiles.base.tailscale = "formula", asserted) run by a LaunchDaemon,
 #   com.tailscale.tailscaled, that starts at boot with nobody logged in. No tailscale-app, no `brew services`.
@@ -113,10 +113,6 @@ in
       {
         assertion = !profiles.business.enable;
         message = "d.server: business is a GUI profile; a server runs none.";
-      }
-      {
-        assertion = !profiles.gaming.enable;
-        message = "d.server: gaming is a GUI profile; a server runs none.";
       }
       {
         assertion = profiles.base.tailscale == "formula";

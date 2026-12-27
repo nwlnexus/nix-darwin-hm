@@ -54,21 +54,13 @@ in
     dev = {
       enable = mkBool true;
 
-      js.enable = mkBool cfg.dev.enable;
       # Rust tooling (shared target dir, sccache, scheduled sweep) is uniform
-      # across the dev fleet, so it follows the dev profile like js does.
+      # across the dev fleet, so it follows the dev profile.
       rust.enable = mkBool cfg.dev.enable;
-
-      # Per machine
-      go.enable = mkBool false;
-      py.enable = mkBool false;
     };
 
     # For: Corporate programs e.g. Zoom, Slack, etc.
     business.enable = mkBool false;
-
-    # For: Gaming related programs e.g. Steam
-    gaming.enable = mkBool false;
   };
 
   imports = [
@@ -77,6 +69,5 @@ in
     ./profiles/gui-small.nix
     ./profiles/gui-full.nix
     ./profiles/business.nix
-    # ./profiles/gaming.nix
   ];
 }

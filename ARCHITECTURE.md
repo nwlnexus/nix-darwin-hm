@@ -4,7 +4,7 @@ This document provides detailed architectural information about this nix-darwin 
 
 ## Overview
 
-This is a pure Nix flake configuration repository that manages NixOS and macOS (nix-darwin) systems with Home Manager. It uses flake-utils-plus for host generation, nix-darwin for macOS system management, and Home Manager for user environment configuration.
+This is a pure Nix flake configuration repository that manages macOS (nix-darwin) and Linux agent-host systems with Home Manager. It uses flake-utils-plus for host generation, nix-darwin for macOS system management, and Home Manager for user environment configuration.
 
 ## Technology Stack
 
@@ -14,7 +14,6 @@ This is a pure Nix flake configuration repository that manages NixOS and macOS (
 - **nix-darwin:** Declarative macOS system configuration
 - **Home Manager:** User-specific dotfiles, packages, and services
 - **flake-utils-plus:** Declarative host generation from directory structure
-- **NixOS:** Linux distribution (for non-macOS hosts)
 - **Languages:** Primarily Nix
 
 ### Key Components
@@ -49,14 +48,11 @@ Host-specific configurations organized by platform. Each `.nix` file represents 
 
 - `darwinM/` → Apple Silicon macOS (aarch64-darwin)
 - `darwin/` → Intel macOS (x86_64-darwin)
-- `nixos/` → x86_64 Linux (x86_64-linux)
-- `nixos-arm/` → ARM64 Linux (aarch64-linux)
 - `linux/` → non-NixOS Linux agent hosts; each file returns `{ platform; home; os; }`
 
 **Current hosts:**
 
-- **darwinM:** data-hub, DTLR-NWLMMINI, dtlr-ai-agent-host, mmini-01, mmini-02, NWL-MBM2, nwl-mstudio
-- **nixos-arm:** nixos-parallels, rpi-01
+- **darwinM:** data-hub, dtlr-ai-agent-host, mmini-01, mmini-02, NWL-MBM2, nwl-mstudio
 - **linux:** ai-agent-host
 
 ### `/system/`
@@ -69,18 +65,9 @@ Platform-specific system-level configurations.
 - `finder.nix` - Finder preferences
 - `fonts.nix` - System fonts
 - `brew.nix` - Homebrew packages and casks
-- `packages.nix` - macOS-specific system packages
 - Additional system preferences
 
-**`system/nixos/`** - NixOS system configuration:
-
-- Boot configuration
-- User management
-- Hardware settings
-- NixOS-specific packages
-
 **`system/default.nix`** - Cross-platform system settings
-**`system/packages.nix`** - System-wide packages for all platforms
 
 ### `/home/`
 
@@ -122,14 +109,6 @@ Shared Nix modules imported across configurations:
 - Nix daemon settings
 - Reusable module definitions
 
-### `/users/`
-
-User configuration schema and data:
-
-- User definitions
-- User-specific settings
-- Primary user: `nwilliams-lucas`
-
 ### `/files/`
 
 Static files used in configuration:
@@ -144,8 +123,6 @@ The flake uses the `mkHosts` function with `flake-utils-plus.mkFlake` to automat
 2. Determines platform from directory suffix:
    - `darwinM/` → aarch64-darwin
    - `darwin/` → x86_64-darwin
-   - `nixos-arm/` → aarch64-linux
-   - `nixos/` → x86_64-linux
 3. Creates a configuration for each `.nix` file found
 4. Sets hostname based on filename
 5. Imports appropriate system modules based on platform
@@ -171,10 +148,11 @@ The flake uses the `mkHosts` function with `flake-utils-plus.mkFlake` to automat
 4. Add host-specific configuration:
 
 ```nix
-# hosts/nixos/my-server.nix
+# hosts/darwinM/my-mac.nix
+{ user, ... }:
 {
-  system.stateVersion = "26.05";
-  networking.hostName = "my-server";
+  system.primaryUser = user;
+  d.profiles.dev.enable = true;
   # Additional host-specific options...
 }
 ```
@@ -190,7 +168,7 @@ The flake uses the `mkHosts` function with `flake-utils-plus.mkFlake` to automat
 
 **System-level packages:**
 
-- Located in `system/packages.nix` or platform-specific files
+- Located in `modules/profiles/` (`environment.systemPackages`) or platform-specific files
 - Available to all users
 - Better for system utilities and shared tools
 
@@ -235,7 +213,7 @@ The configuration includes overlays for:
 
 ## Version Information
 
-- **NixOS/nix-darwin version:** 26.05
+- **nix-darwin version:** 26.05
 - **Home Manager state version:** 26.05
 - **Theme:** Catppuccin
 - **Primary user:** nwilliams-lucas
@@ -247,7 +225,7 @@ The configuration includes overlays for:
 1. Edit configuration files
 2. Format with `nix fmt` or `treefmt`
 3. Test build: `nix build .#darwinConfigurations.HOSTNAME.system`
-4. Apply: `darwin-rebuild switch --flake .` (macOS) or `nixos-rebuild switch --flake .` (NixOS)
+4. Apply: `darwin-rebuild switch --flake .` (macOS) or `scripts/linux-switch.sh` (Linux agent hosts)
 
 ### Updating Dependencies
 

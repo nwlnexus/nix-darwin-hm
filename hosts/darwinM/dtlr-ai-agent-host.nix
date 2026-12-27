@@ -22,7 +22,6 @@
       # CLI-only. Flip to true only if the Desktop app is used here (also brings the 1Password app).
       gui-full.enable = false;
       business.enable = false;
-      gaming.enable = false;
     };
 
     d.workOnly.enable = true;

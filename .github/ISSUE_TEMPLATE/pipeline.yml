@@ -32,7 +32,6 @@ body:
         - label: treefmt / nixfmt (just fmt)
         - label: nix flake check
         - label: darwin-rebuild build (aarch64-darwin / x86_64-darwin)
-        - label: nixos-rebuild build (x86_64-linux / aarch64-linux)
         - label: nix flake update / lock
 
   - type: textarea

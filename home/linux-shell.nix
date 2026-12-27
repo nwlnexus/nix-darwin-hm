@@ -1,6 +1,6 @@
 # Shell wiring for standalone home-manager on Linux. On nix-darwin/NixOS
 # these live in the system shell modules (system/darwin/shells.nix,
-# system/nixos/shells.nix, system/shells.nix).
+# system/shells.nix).
 {
   config,
   lib,

@@ -10,7 +10,6 @@
     environment.systemPackages =
       with pkgs;
       [
-        # from system/packages.nix
         act
         cmake
         coreutils
