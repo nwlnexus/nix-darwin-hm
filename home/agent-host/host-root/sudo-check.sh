@@ -26,7 +26,8 @@ if list="$(LC_ALL=C "$SUDO" -k -n -l 2>/dev/null)"; then
       rest="${rest#*, }"
       case "$entry" in
         "${allowed[0]}" | "${allowed[1]}") seen+="|$entry|" ;;
-        *) open+=("no password needed for: $entry") ;;
+        # Without the tag: Olympus takes what follows "PASSWD:" for a password and hides it.
+        *) open+=("no password needed for: ${entry//NOPASSWD: /}") ;;
       esac
     done
   done <<<"$list"
@@ -44,13 +45,13 @@ if [ "${#open[@]}" -gt 0 ]; then
   title="Agents can use sudo without a password"
 elif [ "${#shut[@]}" -gt 0 ]; then
   outcome=attention
-  title="sudo is closed to agents, but an agreed exception does not work"
+  title="sudo: an agreed exception does not work, or the rules cannot be read"
 else
   outcome=ok
   title="sudo is closed to agents"
 fi
 lines=("${open[@]}" "${shut[@]}")
-if [ "$outcome" = ok ]; then lines+=("Without a password: only the switch job and root-gate."); else lines+=("What to do: olympus-sdk#1736, step 5."); fi
+if [ "$outcome" = ok ]; then lines+=("Only the switch job and root-gate need no password."); else lines+=("What to do: olympus-sdk#1736, step 5."); fi
 text="$(printf '%s\n' "${lines[@]}")"
 printf '%s: %s\n%s\n' "$outcome" "$title" "$text"
 
