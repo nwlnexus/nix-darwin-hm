@@ -1,5 +1,5 @@
 {
-  description = "NWL NixOS ❄ / MacOS 🍏 Configuration";
+  description = "NWL MacOS 🍏 / Linux Configuration";
 
   inputs = {
     # Nixpkgs
@@ -60,7 +60,7 @@
   };
 
   outputs =
-    inputs@{ self, hardware, ... }:
+    inputs@{ self, ... }:
     let
       inherit (inputs.utils.lib) mkFlake;
       inherit (inputs.nixpkgs.lib.filesystem) listFilesRecursive;
@@ -76,7 +76,7 @@
         recursiveUpdate
         ;
 
-      # The inputs the mkFlake hosts (darwin, NixOS) see. flake-utils-plus probes every input's attributes
+      # The inputs the mkFlake hosts (darwin) see. flake-utils-plus probes every input's attributes
       # (`? legacyPackages`, `? outputs`), and on a flake = false input that forces the fetch, so every host
       # evaluation needed the PRIVATE olympus-sdk input. Here it is a lazy wrapper with the same attributes, the
       # same outPath (so "${inputs.olympus-sdk}" is the same store path) and nothing fetched until a host reads
@@ -167,35 +167,6 @@
         }) (builtins.attrValues linuxHosts)
       );
 
-      nixosConfig = {
-        system = "x86_64-linux";
-
-        specialArgs = {
-          inherit hardware;
-        };
-
-        modules = [
-          inputs.persistence.nixosModule
-          inputs.hm.nixosModules.home-manager
-          ./system/nixos
-        ];
-      };
-
-      armNixosConfig = {
-        system = "aarch64-linux";
-        channelName = "nixpkgs";
-
-        specialArgs = {
-          inherit hardware;
-        };
-
-        modules = [
-          inputs.persistence.nixosModule
-          inputs.hm.nixosModules.home-manager
-          ./system/nixos
-        ];
-      };
-
       darwinMConfig = {
         system = "aarch64-darwin";
         output = "darwinConfigurations";
@@ -221,15 +192,7 @@
       mkHosts =
         dir:
         let
-          platform =
-            if hasSuffix "darwinM" dir then
-              darwinMConfig
-            else if hasSuffix "darwin" dir then
-              darwinConfig
-            else if hasSuffix "arm" dir then
-              armNixosConfig
-            else
-              nixosConfig;
+          platform = if hasSuffix "darwinM" dir then darwinMConfig else darwinConfig;
           nixFiles = builtins.filter (file: hasSuffix ".nix" file) (listFilesRecursive dir);
         in
         listToAttrs (
@@ -270,11 +233,7 @@
           };
         };
 
-        hosts =
-          (mkHosts ./hosts/nixos)
-          // (mkHosts ./hosts/nixos-arm)
-          // (mkHosts ./hosts/darwinM)
-          // (mkHosts ./hosts/darwin);
+        hosts = (mkHosts ./hosts/darwinM) // (mkHosts ./hosts/darwin);
 
         outputsBuilder = channels: {
           formatter = inputs.treefmt-nix.lib.mkWrapper channels.nixpkgs-stable {

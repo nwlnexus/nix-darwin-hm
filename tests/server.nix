@@ -117,7 +117,6 @@ in
         "gui-small"
         "gui-full"
         "business"
-        "gaming"
       ] sys.d.profiles
     );
     expected = {
@@ -126,7 +125,6 @@ in
       gui-small = false;
       gui-full = false;
       business = false;
-      gaming = false;
     };
   };
 
@@ -246,13 +244,11 @@ in
           gui-small.enable = true;
           gui-full.enable = true;
           business.enable = true;
-          gaming.enable = true;
         };
       })
     );
     expected = [
       "d.server: business is a GUI profile; a server runs none."
-      "d.server: gaming is a GUI profile; a server runs none."
       "d.server: gui-full is a GUI profile (the Claude Desktop app, the 1Password app); a server runs none."
       "d.server: gui-small is a GUI profile; a server runs none."
     ];

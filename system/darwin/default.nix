@@ -22,7 +22,6 @@ in
     ./server.nix
     ./server-ci-runner.nix
     ./server-linux-vm.nix
-    ./packages.nix
     # ./safari.nix
     ./trackpad.nix
     ./sshd.nix

@@ -52,14 +52,13 @@ Finally, **import the new file** in `home/apps/default.nix` or `home/cli/default
 
 For packages available to all users, add to `environment.systemPackages`:
 
-- **All platforms:** `system/packages.nix`
-- **macOS only:** `system/darwin/packages.nix`
-- **NixOS only:** Relevant file under `system/nixos/`
+- **By profile:** the matching file in `modules/profiles/` (`base.nix`, `dev.nix`, ...)
+- **Linux agent hosts:** `system/linux/`
 
 **Example:**
 
 ```nix
-# system/packages.nix
+# modules/profiles/base.nix
 { pkgs, ... }:
 {
   environment.systemPackages = with pkgs; [
@@ -84,24 +83,9 @@ All macOS hosts install `op` from the `1password-cli@beta` cask (`modules/profil
 To add a new host configuration:
 
 1. **Create configuration file** in appropriate subdirectory: `hosts/<platform>/<hostname>.nix`
-2. **Platform determines architecture:** `darwin/` (Intel macOS), `darwinM/` (Apple Silicon), `nixos/` (x86_64 Linux), `nixos-arm/` (ARM Linux)
+2. **Platform determines architecture:** `darwin/` (Intel macOS), `darwinM/` (Apple Silicon), `linux/` (Ubuntu agent hosts)
 3. **Filename becomes hostname:** The base system configuration is auto-imported by `flake.nix`
 4. **List available configurations:** Run `nix flake show` to see all outputs
-
-**Example for NixOS:**
-
-```nix
-# hosts/nixos/new-server.nix
-{
-  # Set the state version for NixOS
-  system.stateVersion = "26.05";
-
-  # Host-specific configuration
-  networking.hostName = "new-server";
-
-  # Add any other host-specific options here
-}
-```
 
 ## Adding/migrating a Mac
 
@@ -119,7 +103,7 @@ Host files are lowercase or uppercase as the machine is named; the flake picks t
 ## Modifying Settings
 
 - **macOS:** `system/darwin/`
-- **NixOS:** `system/nixos/`
+- **Linux agent hosts:** `system/linux/`
 - **Cross-platform:** `system/default.nix`
 - **User environment:** `home/`
 

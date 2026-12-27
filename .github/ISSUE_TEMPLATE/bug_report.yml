@@ -60,8 +60,7 @@ body:
       options:
         - aarch64-darwin (Apple Silicon macOS)
         - x86_64-darwin (Intel macOS)
-        - x86_64-linux (NixOS)
-        - aarch64-linux (NixOS ARM)
+        - x86_64-linux (Ubuntu agent host)
     validations:
       required: true
 
