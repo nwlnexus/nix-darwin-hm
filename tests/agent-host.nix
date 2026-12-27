@@ -355,6 +355,17 @@ in
       true
     ];
   };
+  # The memory jobs report each run (olympus-sdk#1728); the command they end with stays the job itself.
+  testMemoryJobsReport = {
+    expr = map (n: lib.hasInfix "-report-${n} " (str svc.${n}.Service.ExecStart)) [
+      "memory-compile"
+      "memory-wiki-sync"
+    ];
+    expected = [
+      true
+      true
+    ];
+  };
   testMemoryWikiSyncGuards = {
     expr =
       let

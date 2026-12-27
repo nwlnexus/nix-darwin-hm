@@ -10,7 +10,9 @@
 #                       so the store path works).
 #   goalRunner  (#572)  every 15 minutes (counted from the end of the last pass): one pass over `agent:goal`
 #                       issues. The script and its guard.py come from the store; the working directory is the
-#                       olympus-sdk checkout.
+#                       olympus-sdk checkout. It reports its errors and one "alive" a day to Olympus once an
+#                       agent is enrolled in ~/.config/atlas-agents/goal-runner (olympus-sdk#1728).
+#   memoryReports (olympus-sdk#1728)  the memory compile and wiki sync timers report each run (job-report.nix).
 #   managedAgents (olympus-sdk#1691)  one timer per managed agent (`managed-agent-<name>`): one pass of
 #                       scripts/managed-agents/managed_agent.py as that agent's own identity, enrolled by hand in
 #                       ~/.config/atlas-agents/<name>. Not enrolled yet: the unit is skipped. Each pass sends
@@ -60,6 +62,7 @@ in
   options.d.agentHost.jobs = {
     readout.enable = lib.mkEnableOption "the weekly agent readout, sent to Olympus as a report (olympus-sdk#573, #1728)";
     goalRunner.enable = lib.mkEnableOption "the headless goal runner timer (olympus-sdk#572)";
+    memoryReports.enable = lib.mkEnableOption "reports of the memory compile and wiki sync runs (olympus-sdk#1728)";
     managedAgents = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = { };

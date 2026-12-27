@@ -8,11 +8,28 @@
   config,
   lib,
   pkgs,
+  inputs,
   ...
 }:
 let
   cfg = config.d.agentHost.memoryWikiSync;
   inherit (pkgs.stdenv) isDarwin;
+  # A skipped run is not a good run: it is reported as needing attention.
+  reported =
+    import ./job-report.nix
+      {
+        inherit
+          config
+          lib
+          pkgs
+          inputs
+          ;
+      }
+      "memory-wiki-sync"
+      [
+        "--attention"
+        "-run: .*; skipping$"
+      ];
   run = pkgs.writeShellApplication {
     name = "memory-wiki-sync-run";
     runtimeInputs = [
@@ -86,7 +103,7 @@ in
       Service = {
         Type = "oneshot";
         Environment = lib.mapAttrsToList (k: v: "${k}=${v}") env;
-        ExecStart = "${run}/bin/memory-wiki-sync-run";
+        ExecStart = reported "${run}/bin/memory-wiki-sync-run";
       };
     };
     systemd.user.timers.memory-wiki-sync = lib.mkIf (!isDarwin) {

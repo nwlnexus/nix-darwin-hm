@@ -7,12 +7,29 @@
   config,
   lib,
   pkgs,
+  inputs,
   ...
 }:
 let
   cfg = config.d.agentHost.memoryCompile;
   home = config.home.homeDirectory;
   inherit (pkgs.stdenv) isDarwin;
+  # A skipped run is not a good run: it is reported as needing attention.
+  reported =
+    import ./job-report.nix
+      {
+        inherit
+          config
+          lib
+          pkgs
+          inputs
+          ;
+      }
+      "memory-compile"
+      [
+        "--attention"
+        "-run: .*; skipping$|previous compile PR still open|drafter failed"
+      ];
   run = pkgs.writeShellApplication {
     name = "memory-compile-run";
     runtimeInputs = [
@@ -97,7 +114,7 @@ in
         Type = "oneshot";
         Environment = lib.mapAttrsToList (k: v: "${k}=${v}") env;
         ExecCondition = "${pkgs.coreutils}/bin/test -f ${home}/.claude-${cfg.account}/.credentials.json";
-        ExecStart = "${run}/bin/memory-compile-run";
+        ExecStart = reported "${run}/bin/memory-compile-run";
         TimeoutStartSec = "2h";
       };
     };
