@@ -22,7 +22,6 @@ This is a pure Nix flake configuration repository that manages macOS (nix-darwin
 - **nixpkgs channels:** Supports both stable (26.05) and unstable, with stable as default
 - **nix-darwin:** macOS system management integration
 - **Home Manager:** User environment configurations
-- **impermanence module:** Stateless system support
 - **mac-app-util:** Better macOS application integration
 - **Overlays:** VSCode extensions and Rust toolchain
 - **treefmt-nix:** Code formatting
