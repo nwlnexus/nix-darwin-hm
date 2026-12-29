@@ -99,6 +99,7 @@ Host files are lowercase or uppercase as the machine is named; the flake picks t
    `sudo k3s kubectl -n memory exec deploy/memory-gateway -- node dist/admin/cli.js client create --id claude-code@<host>:default --kind gateway_key --scopes read,write,forget`
    (client ids are lowercase), then store the printed key once as field `<host>-default` in item `memory-gateway-keys`, vault `Dev`. The switch replaces the migrated `~/.config/memory/gateway-key`. Revoke the old machine's client with `client revoke <id>`.
 6. **Other state:** sign in to 1Password; `~/.config/personal/1penv` comes across with the migration.
+7. **Work SSH key** (Macs that do work git): `just fetch-work-ssh-key`, with the 1Password app unlocked and signed in to the work account. A switch does not place it, and the first switch after the entry was removed deletes the file an earlier one wrote: run the recipe right after that switch.
 
 ## Modifying Settings
 
