@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # One-time, idempotent provisioning of the Tart Linux VM (server-vm-provision; d.server.linuxVm, olympus-sdk #694).
-# Run it as the VM's owner, never as root. It does NOT run on a switch.
+# Run it as the VM's owner, never as root, on a terminal. It does NOT run on a switch.
+#
+#   server-vm-provision <tag:one,tag:two>
 #
 # The cirruslabs Ubuntu image ships a default login (admin/admin). So the VM is first booted on Tart's NAT network,
-# which only this Mac can reach, and hardened there: an `ansible` user with the owner's public key and passwordless
-# sudo, password logins off, only `ansible` may ssh in, `admin` locked. Only after that does it get its marker file;
-# the LaunchDaemon waits for that marker before it first starts the VM on the bridged NIC.
+# which only this Mac can reach. There atlas's install script brings it under atlas and into the tailnet with the given
+# tags (it asks the owner for the key and the login), and then the VM is hardened: password logins off, `admin` locked.
+# Only after that does it get its marker file; the LaunchDaemon waits for that marker before it first starts the VM on
+# the bridged NIC. No other account is made: the owner gets in with Tailscale SSH as root, or through atlas, until a
+# role from atlas creates the accounts.
 #
-# Environment: VM_NAME VM_CPUS VM_MEMORY_MB VM_DISK_GB VM_IMAGE VM_ANSIBLE_KEY_FILE VM_OWNER VM_MARKER TART_BIN.
+# Environment: VM_NAME VM_CPUS VM_MEMORY_MB VM_DISK_GB VM_IMAGE VM_INSTALL_SH VM_OWNER VM_MARKER TART_BIN.
 set -euo pipefail
 
 : "${VM_NAME:?}" "${VM_CPUS:?}" "${VM_MEMORY_MB:?}" "${VM_DISK_GB:?}" "${VM_IMAGE:?}"
-: "${VM_ANSIBLE_KEY_FILE:?}" "${VM_OWNER:?}" "${VM_MARKER:?}" "${TART_BIN:?}"
+: "${VM_INSTALL_SH:?}" "${VM_OWNER:?}" "${VM_MARKER:?}" "${TART_BIN:?}"
 
 say() { printf 'server-vm-provision: %s\n' "$*" >&2; }
 die() {
@@ -21,9 +25,7 @@ die() {
 
 [ "$(id -un)" = "$VM_OWNER" ] || die "run this as $VM_OWNER (the VM lives in that user's TART_HOME), not as $(id -un)"
 [ -x "$TART_BIN" ] || die "$TART_BIN is missing; the first darwin-rebuild switch installs Tart through Homebrew"
-[ -r "$VM_ANSIBLE_KEY_FILE" ] || die "put the ansible public key in $VM_ANSIBLE_KEY_FILE"
-ssh-keygen -l -f "$VM_ANSIBLE_KEY_FILE" >/dev/null 2>&1 || die "$VM_ANSIBLE_KEY_FILE is not a valid ssh public key"
-[ "$(grep -c . "$VM_ANSIBLE_KEY_FILE")" -eq 1 ] || die "$VM_ANSIBLE_KEY_FILE must hold exactly one public key"
+[ -r "$VM_INSTALL_SH" ] || die "$VM_INSTALL_SH is missing"
 
 tart_home=${TART_HOME:-$HOME/.tart}
 config="$tart_home/vms/$VM_NAME/config.json"
@@ -39,6 +41,10 @@ if [ -e "$VM_MARKER" ]; then
   report
   exit 0
 fi
+
+tags=${1:-}
+printf '%s' "$tags" | grep -Eq '^tag:[a-z0-9-]+(,tag:[a-z0-9-]+)*$' || die "give the VM's tailnet tags: server-vm-provision tag:one,tag:two"
+{ [ -t 0 ] && [ -t 1 ]; } || die "run this on a terminal: it asks for a key and a login"
 
 work=$(mktemp -d)
 vm_log="$work/tart-run.log"
@@ -70,11 +76,12 @@ say "VM MAC address (kept from now on): $(mac)"
 printf '#!/bin/sh\necho admin\n' >"$askpass"
 chmod 700 "$askpass"
 
-ssh_admin() {
+ssh_admin() { ssh_vm "admin@$ip" "$@"; }
+ssh_vm() { # ssh_vm [option...] admin@<address> [command]
   SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=none ssh \
     -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
     -o PubkeyAuthentication=no -o PreferredAuthentications=password -o NumberOfPasswordPrompts=1 \
-    -o ConnectTimeout=10 "admin@$ip" "$@"
+    -o ConnectTimeout=10 "$@"
 }
 
 say "booting $VM_NAME on Tart's NAT network (not bridged)"
@@ -95,31 +102,22 @@ for _ in $(seq 1 60); do
 done
 ssh_admin true || die "cannot ssh to the VM as admin on the NAT network (is this a cirruslabs image?)"
 
-key=$(cat "$VM_ANSIBLE_KEY_FILE")
-fingerprint=$(ssh-keygen -l -f "$VM_ANSIBLE_KEY_FILE" | awk '{ print $2 }')
+say "installing atlas in the VM: type the key it asks for, then open the login link yourself"
+ssh_admin 'cat >install.sh' <"$VM_INSTALL_SH"
+ssh_vm -t "admin@$ip" "sudo sh install.sh --host --name $VM_NAME --tailnet $tags" \
+  || die "atlas is not ready in the VM; the lines above say why. Run this again to go on"
+# The default login goes only when there is another way in.
+ssh_admin 'sudo tailscale status >/dev/null && systemctl is-active --quiet atlas' \
+  || die "the VM is not in the tailnet; nothing was locked. Run this again to go on"
+
 say "hardening the VM"
-ssh_admin "sudo env KEY=$(printf '%q' "$key") FP=$(printf '%q' "$fingerprint") NAME=$(printf '%q' "$VM_NAME") bash -s" <<'REMOTE'
+ssh_admin "sudo bash -s" <<'REMOTE'
 set -eu
-
-# The image boots as `ubuntu`; the node (and its k3s name) must be the VM's own name.
-hostnamectl set-hostname "$NAME"
-sed -i "s/\bubuntu\b/$NAME/g" /etc/hosts
-
-id ansible >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ansible
-install -d -m 0700 -o ansible -g ansible /home/ansible/.ssh
-printf '%s\n' "$KEY" >/home/ansible/.ssh/authorized_keys
-chown ansible:ansible /home/ansible/.ssh/authorized_keys
-chmod 0600 /home/ansible/.ssh/authorized_keys
-test "$(ssh-keygen -l -f /home/ansible/.ssh/authorized_keys | awk '{ print $2 }')" = "$FP"
-printf 'ansible ALL=(ALL) NOPASSWD:ALL\n' >/etc/sudoers.d/90-ansible
-chmod 0440 /etc/sudoers.d/90-ansible
-visudo -cf /etc/sudoers.d/90-ansible >/dev/null
 
 cat >/etc/ssh/sshd_config.d/00-server-vm.conf <<'CONF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
-AllowUsers ansible
 CONF
 sshd -t
 systemctl try-reload-or-restart ssh || true
@@ -145,10 +143,8 @@ usermod --expiredate 1 --shell /usr/sbin/nologin admin
 passwd -S admin | awk '{ exit ($2 == "L" ? 0 : 1) }'
 
 # Flush to disk before the VM is stopped: without this the files written above came back zero-length after
-# the stop (ext4 delayed allocation), which left the VM with no ansible key, no sudo rule and password login on.
+# the stop (ext4 delayed allocation), which left the VM with password login on.
 sync
-test -s /home/ansible/.ssh/authorized_keys
-test -s /etc/sudoers.d/90-ansible
 test -s /etc/ssh/sshd_config.d/00-server-vm.conf
 REMOTE
 

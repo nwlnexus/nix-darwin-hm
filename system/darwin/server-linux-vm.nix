@@ -44,6 +44,16 @@ let
     #!${pkgs.bash}/bin/bash
     ${builtins.readFile ../../scripts/server/vm-provision.sh}
   '';
+  # The install script of one atlas release, which each release publishes with itself. It checks the signature of every
+  # atlas it installs, and installs the current one, so this needs a new version only when the script itself changes.
+  installScript = pkgs.fetchurl {
+    url = "https://dl.nwlnexus.io/releases/atlas/atlas-v${atlasInstall.version}/install.sh";
+    inherit (atlasInstall) hash;
+  };
+  atlasInstall = {
+    version = "0.0.0"; # the first release whose install.sh has --host
+    hash = lib.fakeHash;
+  };
   provision = pkgs.writeShellScriptBin "server-vm-provision" ''
     export PATH=${
       lib.makeBinPath [
@@ -57,7 +67,7 @@ let
     export VM_MEMORY_MB=${toString (cfg.memoryGiB * 1024)}
     export VM_DISK_GB=${toString cfg.diskGiB}
     export VM_IMAGE=${lib.escapeShellArg cfg.image}
-    export VM_ANSIBLE_KEY_FILE=${lib.escapeShellArg cfg.ansibleKeyFile}
+    export VM_INSTALL_SH=${installScript}
     export VM_OWNER=${lib.escapeShellArg user}
     export VM_MARKER=${lib.escapeShellArg marker}
     export TART_BIN=${tart}
@@ -97,11 +107,6 @@ in
       type = lib.types.str;
       default = "ghcr.io/cirruslabs/ubuntu:24.04";
       description = "The OCI image `server-vm-provision` clones. Ubuntu 24.04 arm64.";
-    };
-    ansibleKeyFile = lib.mkOption {
-      type = lib.types.str;
-      default = "/etc/server-vm/ansible.pub";
-      description = "File with the one ssh public key the VM's `ansible` user accepts. The owner supplies it; it is a public key, but it is not in this repo.";
     };
   };
 
@@ -147,10 +152,6 @@ in
       {
         assertion = cfg.bridgeInterface != "";
         message = "d.server.linuxVm.bridgeInterface must name a host interface.";
-      }
-      {
-        assertion = lib.hasPrefix "/" cfg.ansibleKeyFile;
-        message = "d.server.linuxVm.ansibleKeyFile must be an absolute path.";
       }
     ];
   };

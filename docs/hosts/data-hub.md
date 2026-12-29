@@ -223,10 +223,9 @@ The same modules as on the minis (`system/darwin/server-ci-runner.nix`, `system/
 one-time steps are the ones in [mmini-01.md](mmini-01.md#one-time-steps-owner), with `data-hub` for `mmini-01`:
 
 1. The GitHub App credentials in `/var/root/ci-runner/` (root-only).
-2. The Ansible public key in `/etc/server-vm/ansible.pub`.
-3. `server-vm-provision` as the owner. It creates `data-hub-vm` at 8 vCPU / 32 GiB / 150 GB on `en0`.
-4. A DHCP reservation for the MAC address it prints. Then the VM joins k3s through olympus-infra (inventory
-   group `k3s_mac_agents`), like mmini-01-vm and mmini-02-vm.
+2. `server-vm-provision <TAGS>` as the owner. It creates `data-hub-vm` at 8 vCPU / 32 GiB / 150 GB on `en0`.
+3. A DHCP reservation for the MAC address it prints. Then the VM joins k3s through atlas, like mmini-01-vm and
+   mmini-02-vm.
 
 The VM takes the memory the 27B instance used. Memory plan: macOS and the two small llama-server instances use
 about 12 GB, the VM 32 GiB, and a runner job uses the rest.

@@ -877,7 +877,7 @@ in
     {
       expr = map (lib.flip lib.hasInfix s) [
         "PasswordAuthentication no"
-        "AllowUsers ansible"
+        "install.sh --host --name $VM_NAME"
         "passwd -l admin"
         "--random-mac"
         "admin password login is refused"
@@ -891,6 +891,27 @@ in
         true
         true
       ];
+    };
+  # atlas and Tailscale SSH are the ways in: no account and no sudo rule is made, and the default login is locked only
+  # after the VM is in the tailnet.
+  testVmProvisionMakesNoAccount =
+    let
+      s = builtins.readFile ../scripts/server/vm-provision.sh;
+      before = builtins.head (lib.splitString "passwd -l admin" s);
+    in
+    {
+      expr = {
+        account = lib.any (lib.flip lib.hasInfix s) [
+          "useradd"
+          "NOPASSWD"
+          "ansible"
+        ];
+        tailnetFirst = lib.hasInfix "tailscale status" before;
+      };
+      expected = {
+        account = false;
+        tailnetFirst = true;
+      };
     };
   testVmProvisionNeverBridges = {
     expr = lib.hasInfix "net-bridged" (builtins.readFile ../scripts/server/vm-provision.sh);
