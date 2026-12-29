@@ -290,6 +290,12 @@ in
   config = lib.mkIf cfg.enable {
     d.server.ciRunner.networkIsolation.rules = pfText;
 
+    # Jobs do not use the host's Nix daemon: it serves root, the primary user and the trusted users of system/nix.nix.
+    nix.settings.allowed-users = [
+      "root"
+      primary
+    ];
+
     # Skipped when the user is root or the primary user, so the assertion below is what reports it.
     users = lib.mkIf (dedicated) {
       knownGroups = [ cfg.user ];

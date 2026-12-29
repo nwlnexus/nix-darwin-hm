@@ -686,6 +686,23 @@ in
       };
   };
 
+  # Who may use the Nix daemon: root and the primary user on every runner Mac; the default (everyone) without a runner.
+  testRunnerNixDaemonUsers = {
+    expr = {
+      runners = lib.genAttrs (lib.attrNames (
+        lib.filterAttrs (_: h: h.config.d.server.ciRunner.enable) flake.darwinConfigurations
+      )) (h: lib.sort lib.lessThan flake.darwinConfigurations.${h}.config.nix.settings.allowed-users);
+      without = (with' { d.server.ciRunner.enable = lib.mkForce false; }).nix.settings.allowed-users;
+    };
+    expected = {
+      runners = lib.genAttrs [ "data-hub" "mmini-01" "mmini-02" ] (_: [
+        user
+        "root"
+      ]);
+      without = [ "*" ];
+    };
+  };
+
   # Per host: isolation off empties CI_PF_RULES (the loop then flushes the anchor); an exception and IPv6 ranges are
   # rendered as narrow rules.
   testRunnerNetworkIsolationOptions = {
