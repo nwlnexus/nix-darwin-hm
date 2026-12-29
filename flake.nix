@@ -14,13 +14,7 @@
     hm.url = "github:nix-community/home-manager/release-26.05";
     hm.inputs.nixpkgs.follows = "nixpkgs-stable";
 
-    hardware.url = "github:NixOS/nixos-hardware";
-
-    persistence.url = "github:nix-community/impermanence";
-
-    flake-parts.url = "github:hercules-ci/flake-parts";
     utils.url = "github:gytis-ivaskevicius/flake-utils-plus";
-    nixos-flake.url = "github:srid/nixos-flake";
 
     nix-index.url = "github:nix-community/nix-index-database";
     nix-index.inputs.nixpkgs.follows = "nixpkgs-stable";
