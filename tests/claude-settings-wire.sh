@@ -136,7 +136,27 @@ printf '[1]\n' >"$tmp/extra-bad.json"
 wire "$allow" - --set "$tmp/extra-bad.json" "$s8" 2>/dev/null
 check "--set: bad source leaves the file untouched" cmp -s "$s8" "$tmp/h.orig"
 
+# 9c. --deny: union with the rules that are there, idempotent, bad source leaves the file alone, no key without it
+s9="$tmp/i/settings.json"
+mkdir -p "$tmp/i"
+printf '{"permissions": {"deny": ["Read(./.env)", "ToolA"]}}\n' >"$s9"
+printf '["ToolA", "ToolB"]\n' >"$tmp/deny.json"
+wire "$allow" - --set "$tmp/extra.json" --deny "$tmp/deny.json" "$s9" 2>/dev/null
+check "--deny: rules there kept, missing ones appended, no duplicate" \
+  jqe '.permissions.deny == ["Read(./.env)", "ToolA", "ToolB"] and .isolatePeerMachines == true' "$s9"
+out="$(wire "$allow" - --set "$tmp/extra.json" --deny "$tmp/deny.json" "$s9" 2>&1)"
+check "--deny: second run prints nothing" [ -z "$out" ]
+cp "$s9" "$tmp/i.orig"
+wire "$allow" "$auto1" --deny "$tmp/extra-bad.json" "$s9" 2>/dev/null
+check "--deny: bad source leaves the file untouched" cmp -s "$s9" "$tmp/i.orig"
+
+cp "$tmp/i.orig" "$s9"
+wire "$allow" - --deny "$tmp/deny.json" --set "$tmp/extra.json" "$s9" 2>/dev/null
+check "--deny before --set: same result" cmp -s "$s9" "$tmp/i.orig"
+
 # 10. usage errors exit 2
+bash "$script" "$allow" - --other "$tmp/deny.json" "$s9" >/dev/null 2>&1
+check "unknown option: exit 2, file untouched" bash -c '[ "$1" = 2 ] && cmp -s "$2" "$3"' _ "$?" "$s9" "$tmp/i.orig"
 bash "$script" "$allow" - >/dev/null 2>&1
 check "too few arguments: exit 2" [ "$?" = 2 ]
 

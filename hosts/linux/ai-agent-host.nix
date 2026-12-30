@@ -82,6 +82,25 @@
         isolatePeerMachines = true;
         disableClaudeAiConnectors = true;
       };
+      # Cloud sessions and cloud scheduled tasks bring the account's connectors, so sessions here do not start them
+      # (olympus-sdk#1743). Listing sessions, messages between sessions, local timers and Remote Control stay.
+      d.claudeHarness.settings.deny = [
+        "RemoteTrigger"
+        "mcp__claude-code-remote__create_session"
+        "mcp__claude-code-remote__create_trigger"
+        "mcp__claude-code-remote__update_trigger"
+        "mcp__claude-code-remote__fire_trigger"
+        "Agent(isolation:remote)"
+        "Bash(claude --cloud*)"
+        "Bash(claude * --cloud*)"
+        "Bash(claude --remote *)"
+        "Bash(claude * --remote *)"
+        "Bash(claude --environment*)"
+        "Bash(claude * --environment*)"
+        "Bash(claude ultrareview*)"
+        "Bash(claude * ultrareview*)"
+        "Bash(claude *code-review ultra*)"
+      ];
 
       # Memory comes from the olympus-memory plugin (olympus-sdk#753): ~/.claude-personal declares the private
       # olympus-private marketplace and enables olympus-memory; its /olympus-memory:setup writes ~/.config/memory

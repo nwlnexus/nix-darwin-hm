@@ -248,6 +248,38 @@ in
       false
     ];
   };
+  # The cloud session and scheduled task tools are denied on the agent host only (olympus-sdk#1743); Remote Control
+  # (`claude --remote-control`) is not caught by the `--remote` rules.
+  testHarnessSettingsDeny = {
+    expr = [
+      host.d.claudeHarness.settings.deny
+      (lib.hasInfix " --deny /nix/store/" (settingsData host))
+      mac.d.claudeHarness.settings.deny
+      (lib.hasInfix " --deny " (settingsData mac))
+    ];
+    expected = [
+      [
+        "RemoteTrigger"
+        "mcp__claude-code-remote__create_session"
+        "mcp__claude-code-remote__create_trigger"
+        "mcp__claude-code-remote__update_trigger"
+        "mcp__claude-code-remote__fire_trigger"
+        "Agent(isolation:remote)"
+        "Bash(claude --cloud*)"
+        "Bash(claude * --cloud*)"
+        "Bash(claude --remote *)"
+        "Bash(claude * --remote *)"
+        "Bash(claude --environment*)"
+        "Bash(claude * --environment*)"
+        "Bash(claude ultrareview*)"
+        "Bash(claude * ultrareview*)"
+        "Bash(claude *code-review ultra*)"
+      ]
+      true
+      [ ]
+      false
+    ];
+  };
   testHarnessSettingsHost = {
     expr = host.d.claudeHarness.settings.autoModeHost;
     expected = "ai-agent-host";
