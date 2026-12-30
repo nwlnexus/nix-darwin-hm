@@ -57,8 +57,9 @@ Run these as the primary user, in order. Steps 4 and 5 must come before the firs
    ```
 
 4. **Work 1Password token.** Write the work service-account token, the raw token value only, to
-   `~/.config/work/1penv` (mode 0600). op-secrets reads it on every switch. The service account needs read access
-   to the vault that `home/secrets/work-env.tpl` reads.
+   `~/.config/work/1penv` (mode 0600). This file is the only source of the token: nothing fetches it from
+   1Password. Every switch copies it into the `OP_SERVICE_ACCOUNT_TOKEN` line of `~/projects/work/.env` and leaves
+   the other lines alone (`home/apps/work-env-token.sh`). `nwl-mstudio` and `NWL-MBM2` work the same way.
 
    With the token on the clipboard:
 
@@ -67,6 +68,10 @@ Run these as the primary user, in order. Steps 4 and 5 must come before the firs
    ( umask 077 && pbpaste > ~/.config/work/1penv )
    chmod 600 ~/.config/work/1penv
    ```
+
+   To change the token later, write the file again, `just switch`, then `agents restart claude-rc-work`: running
+   services keep the old value until then. If the file is missing or does not hold one raw `ops_...` token, the
+   switch prints a warning and leaves `.env` as it was.
 
 5. **Work GitHub ssh key.** Put the work GitHub key at `~/.ssh/gitlab-work-gl` (0600) with its public half at
    `~/.ssh/gitlab-work-gl.pub`. Take it from the work 1Password account. It is both the GitHub auth key (through the

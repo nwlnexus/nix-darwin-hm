@@ -80,20 +80,49 @@ in
     ];
   };
 
-  # op-secrets: only work-account secrets, with the work token file.
+  # op-secrets: nothing left to fetch, and only the work account allowed.
   testWorkOnlySecretsWorkAccountOnly = {
     expr = [
       (lib.attrNames (secrets hm))
-      (lib.unique (lib.mapAttrsToList (_: s: s.account) (secrets hm)))
-      (lib.unique (lib.mapAttrsToList (_: s: s.serviceAccountTokenCommand) (secrets hm)))
+      hm.d.apps.onepassword.allowedAccounts
       hm.d.apps.onepassword.tokenFiles.personal
     ];
     expected = [
-      [ "work-env" ]
+      [ ]
       [ workAccount ]
-      [ "cat ${h}/.config/work/1penv" ]
       null
     ];
+  };
+  # The work token goes from the hand-placed file into the work tree's .env, before op-secrets runs, on every host
+  # with a work token file and on no other.
+  testWorkEnvTokenFromFile = {
+    expr = map (s: lib.hasInfix s hm.home.activation.workEnvToken.data) [
+      "/bin/work-env-token"
+      "${h}/.config/work/1penv"
+      "${h}/projects/work/.env"
+    ];
+    expected = [
+      true
+      true
+      true
+    ];
+  };
+  testWorkEnvTokenHosts = {
+    expr = lib.mapAttrs (
+      _: c: c.config.home-manager.users.${user}.home.activation ? workEnvToken
+    ) flake.darwinConfigurations;
+    expected = {
+      data-hub = false;
+      dtlr-ai-agent-host = true;
+      mmini-01 = false;
+      mmini-02 = false;
+      NWL-MBM2 = true;
+      nwl-mstudio = true;
+    };
+  };
+  testWorkEnvTokenBeforeOpSecrets = {
+    expr = lib.elem "op-secrets" ctl.home.activation.workEnvToken.before;
+    expected = true;
   };
   # No secret source, template or token command names the personal account, vault or token file.
   testWorkOnlySecretsNoPersonalSource = {
@@ -115,10 +144,8 @@ in
       "github-personal"
       "personal-env"
       "op-connect-env"
-      "work-env"
     ];
     expected = [
-      true
       true
       true
       true

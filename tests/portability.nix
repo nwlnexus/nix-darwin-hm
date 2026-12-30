@@ -56,9 +56,9 @@ in
     expr = lib.all (s: s.serviceAccountTokenCommand != null) (lib.attrValues hm.op-secrets.secrets);
     expected = true;
   };
-  # Personal-only host (d.personalOnly, olympus-sdk#693): the work-account secret is neither evaluated nor fetched.
+  # Personal-only host (d.personalOnly, olympus-sdk#693): the work token is not wired.
   testWorkEnvSkippedOnAgentHost = {
-    expr = hm.op-secrets.secrets ? work-env;
+    expr = hm.home.activation ? workEnvToken;
     expected = false;
   };
   testOtherSecretsKept = {

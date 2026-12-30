@@ -36,12 +36,6 @@ let
             dest = "${config.home.homeDirectory}/projects/personal/.env";
             mode = "0600";
           };
-          work-env = {
-            account = "dtlrinc.1password.com";
-            template = ../secrets/work-env.tpl;
-            dest = "${config.home.homeDirectory}/projects/work/.env";
-            mode = "0600";
-          };
           op-connect-env = {
             account = "my.1password.com";
             template = ../secrets/op-connect.tpl;
@@ -53,6 +47,18 @@ let
       ) cfg.excludeSecrets
     )
   );
+
+  # ~/projects/work/.env is not an op-secrets secret: its token is placed by hand (tokenFiles.work).
+  workEnvToken = pkgs.writeShellApplication {
+    name = "work-env-token";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.diffutils
+      pkgs.gnugrep
+      pkgs.jq
+    ];
+    text = builtins.readFile ./work-env-token.sh;
+  };
 in
 
 {
@@ -126,6 +132,7 @@ in
       default = null;
     };
 
+    # `work` is also the source of OP_SERVICE_ACCOUNT_TOKEN in ~/projects/work/.env (work-env-token.sh).
     tokenFiles = {
       personal = mkOption {
         type = types.nullOr types.str;
@@ -190,5 +197,16 @@ in
         secrets = opSecrets;
       };
     }
+    # Before op-secrets: the script takes the env file out of op-secrets' manifest, so that its orphan cleanup
+    # does not delete the file, and a failing op-secrets run does not hold the token back.
+    (mkIf (cfg.tokenFiles.work != null) {
+      home.activation.workEnvToken = lib.hm.dag.entryBetween [ "op-secrets" ] [ "writeBoundary" ] ''
+        run ${workEnvToken}/bin/work-env-token \
+          ${lib.escapeShellArg cfg.tokenFiles.work} \
+          ${lib.escapeShellArg "${config.home.homeDirectory}/projects/work/.env"} \
+          ${lib.escapeShellArg "${config.home.homeDirectory}/.local/state/op-secrets/manifest.json"} \
+          || warnEcho "work-env-token failed; ~/projects/work/.env may hold an old token"
+      '';
+    })
   ]);
 }

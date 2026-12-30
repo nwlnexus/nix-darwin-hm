@@ -230,7 +230,7 @@ in
         text = builtins.toJSON (lib.mapAttrs (_: s: removeAttrs s [ "template" ]) secrets);
       in
       [
-        (secrets ? work-env)
+        (hm.home.activation ? workEnvToken)
         (lib.hasInfix "dtlrinc" text)
         (lib.hasInfix "projects/work" text)
       ];
@@ -290,7 +290,7 @@ in
         mac.d.personalOnly.enable
         wk.d.personalOnly.enable
         mac.home.file."direnv-hook-work".enable
-        (mac.op-secrets.secrets ? work-env)
+        (mac.home.activation ? workEnvToken)
         (map (i: i.condition) mac.programs.git.includes)
         (lib.hasInfix "Host github.com-work" mac.home.file.".ssh/config".text)
       ];
