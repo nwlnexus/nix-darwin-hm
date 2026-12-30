@@ -230,13 +230,19 @@ in
     ];
   };
   # Per-session-kind peer policy (olympus-sdk#574, H16): isolatePeerMachines everywhere, crossSessionInbound never.
+  # The claude.ai connectors are off on the agent host only (olympus-sdk#1743).
   testHarnessSettingsPeerPolicy = {
     expr = [
       host.d.claudeHarness.settings.extra
+      mac.d.claudeHarness.settings.extra
       (lib.hasInfix " --set /nix/store/" (settingsData host))
       (lib.hasInfix "crossSessionInbound" (builtins.toJSON host.d.claudeHarness.settings.extra))
     ];
     expected = [
+      {
+        isolatePeerMachines = true;
+        disableClaudeAiConnectors = true;
+      }
       { isolatePeerMachines = true; }
       true
       false
