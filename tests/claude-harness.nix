@@ -273,6 +273,7 @@ in
         "Bash(claude * --environment*)"
         "Bash(claude ultrareview*)"
         "Bash(claude * ultrareview*)"
+        "Bash(claude *code-review ultra*)"
       ]
       true
       [ ]
