@@ -150,7 +150,13 @@ cp "$s9" "$tmp/i.orig"
 wire "$allow" "$auto1" --deny "$tmp/extra-bad.json" "$s9" 2>/dev/null
 check "--deny: bad source leaves the file untouched" cmp -s "$s9" "$tmp/i.orig"
 
+cp "$tmp/i.orig" "$s9"
+wire "$allow" - --deny "$tmp/deny.json" --set "$tmp/extra.json" "$s9" 2>/dev/null
+check "--deny before --set: same result" cmp -s "$s9" "$tmp/i.orig"
+
 # 10. usage errors exit 2
+bash "$script" "$allow" - --other "$tmp/deny.json" "$s9" >/dev/null 2>&1
+check "unknown option: exit 2, file untouched" bash -c '[ "$1" = 2 ] && cmp -s "$2" "$3"' _ "$?" "$s9" "$tmp/i.orig"
 bash "$script" "$allow" - >/dev/null 2>&1
 check "too few arguments: exit 2" [ "$?" = 2 ]
 

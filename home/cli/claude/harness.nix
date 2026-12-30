@@ -99,7 +99,12 @@ let
   extraJson = pkgs.writeText "claude-settings-extra.json" (builtins.toJSON cfg.settings.extra);
   wireSettings =
     cfg.settings.enable
-    && (cfg.settings.allow ++ privateAllow != [ ] || autoMode != null || cfg.settings.extra != { });
+    && (
+      cfg.settings.allow ++ privateAllow != [ ]
+      || autoMode != null
+      || cfg.settings.extra != { }
+      || cfg.settings.deny != [ ]
+    );
 
   # Telemetry source: config/claude/telemetry.json of the private olympus-sdk input ({ endpoint, protocol,
   # resourceAttributes }). Until the pinned olympus-sdk has that file (olympus-sdk#565) and in CI, where the input

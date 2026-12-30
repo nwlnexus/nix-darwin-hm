@@ -97,6 +97,8 @@
         "Bash(claude * --remote *)"
         "Bash(claude --environment*)"
         "Bash(claude * --environment*)"
+        "Bash(claude ultrareview*)"
+        "Bash(claude * ultrareview*)"
       ];
 
       # Memory comes from the olympus-memory plugin (olympus-sdk#753): ~/.claude-personal declares the private

@@ -252,24 +252,27 @@ in
   # (`claude --remote-control`) is not caught by the `--remote` rules.
   testHarnessSettingsDeny = {
     expr = [
-      (map (r: lib.elem r host.d.claudeHarness.settings.deny) [
-        "RemoteTrigger"
-        "mcp__claude-code-remote__create_session"
-        "mcp__claude-code-remote__create_trigger"
-        "Bash(claude --cloud*)"
-        "Bash(claude --remote*)"
-      ])
+      host.d.claudeHarness.settings.deny
       (lib.hasInfix " --deny /nix/store/" (settingsData host))
       mac.d.claudeHarness.settings.deny
       (lib.hasInfix " --deny " (settingsData mac))
     ];
     expected = [
       [
-        true
-        true
-        true
-        true
-        false
+        "RemoteTrigger"
+        "mcp__claude-code-remote__create_session"
+        "mcp__claude-code-remote__create_trigger"
+        "mcp__claude-code-remote__update_trigger"
+        "mcp__claude-code-remote__fire_trigger"
+        "Agent(isolation:remote)"
+        "Bash(claude --cloud*)"
+        "Bash(claude * --cloud*)"
+        "Bash(claude --remote *)"
+        "Bash(claude * --remote *)"
+        "Bash(claude --environment*)"
+        "Bash(claude * --environment*)"
+        "Bash(claude ultrareview*)"
+        "Bash(claude * ultrareview*)"
       ]
       true
       [ ]

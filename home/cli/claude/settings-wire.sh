@@ -19,27 +19,34 @@ warn() { printf 'settings-wire: warning: %s\n' "$*" >&2; }
 info() { printf 'settings-wire: %s\n' "$*" >&2; }
 
 if [ $# -lt 3 ]; then
-  echo "usage: settings-wire <allow.json> <auto-mode.json | -> <settings.json>..." >&2
+  echo "usage: settings-wire <allow.json> <auto-mode.json | -> [--set <extra.json>] [--deny <deny.json>] <settings.json>..." >&2
   exit 2
 fi
 allow_file="$1" auto_file="$2"
 shift 2
-extra='{}'
-if [ "${1:-}" = --set ]; then
-  if ! extra=$(jq -ce 'if type == "object" then . else error("not an object") end' "${2:-/dev/null}" 2>/dev/null); then
-    warn "${2:-}: not a JSON object; nothing wired"
-    exit 0
-  fi
+extra='{}' deny='[]'
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --set)
+      if ! extra=$(jq -ce 'if type == "object" then . else error("not an object") end' "${2:-/dev/null}" 2>/dev/null); then
+        warn "${2:-}: not a JSON object; nothing wired"
+        exit 0
+      fi
+      ;;
+    --deny)
+      if ! deny=$(jq -ce 'if type == "array" and all(.[]; type == "string") then . else error("not an array of strings") end' "${2:-/dev/null}" 2>/dev/null); then
+        warn "${2:-}: not a JSON array of strings; nothing wired"
+        exit 0
+      fi
+      ;;
+    -*)
+      echo "settings-wire: unknown option $1" >&2
+      exit 2
+      ;;
+    *) break ;;
+  esac
   shift 2
-fi
-deny='[]'
-if [ "${1:-}" = --deny ]; then
-  if ! deny=$(jq -ce 'if type == "array" and all(.[]; type == "string") then . else error("not an array of strings") end' "${2:-/dev/null}" 2>/dev/null); then
-    warn "${2:-}: not a JSON array of strings; nothing wired"
-    exit 0
-  fi
-  shift 2
-fi
+done
 
 if ! allow=$(jq -ce 'if type == "array" and all(.[]; type == "string") then . else error("not an array of strings") end' "$allow_file" 2>/dev/null); then
   warn "$allow_file is not a JSON array of strings; nothing wired"
