@@ -213,6 +213,10 @@ test-second-brain-sync:
 test-claude-telemetry-wire:
     bash tests/claude-telemetry-wire.sh
 
+# Behaviour tests for the script that puts the work 1Password token into the work tree's .env (temp files only; needs jq, no nix).
+test-work-env-token:
+    bash tests/work-env-token.sh
+
 # A work-only host evaluates with the private olympus-sdk input unreachable (needs nix and jq; olympus-sdk #691).
 test-work-only-private-input:
     bash tests/work-only-private-input.sh

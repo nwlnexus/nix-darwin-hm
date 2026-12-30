@@ -27,9 +27,8 @@ in
           # instead of the desktop app's CLI integration, so `just switch` does not
           # depend on an unlocked 1Password app. Create the file once:
           #   ~/.config/personal/1penv (0600), the raw OP_SERVICE_ACCOUNT_TOKEN.
-          # work-env renders with the dtlr service-account token file
-          # (~/.config/work/1penv, 0600); its template no longer reads the Employee
-          # vault.
+          # The work token, placed by hand in ~/.config/work/1penv (0600), goes into
+          # ~/projects/work/.env on every switch (home/apps/work-env-token.sh).
           d.apps.onepassword = {
             tokenFiles = {
               personal = "${config.home.homeDirectory}/.config/personal/1penv";

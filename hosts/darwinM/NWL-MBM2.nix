@@ -25,8 +25,8 @@ in
 
           # op-secrets authenticates with the personal service-account token file
           # (~/.config/personal/1penv, 0600) instead of the desktop app's CLI
-          # integration, as on nwl-mstudio; work-env uses the dtlr token file
-          # (~/.config/work/1penv).
+          # integration, as on nwl-mstudio; the work token, placed by hand in
+          # ~/.config/work/1penv, goes into ~/projects/work/.env.
           d.apps.onepassword = {
             tokenFiles = {
               personal = "${config.home.homeDirectory}/.config/personal/1penv";

@@ -3,7 +3,7 @@
 # every other host is unchanged.
 #
 # What it does here (the gates live next to what they gate; this file sets the defaults and the assertions):
-# - op-secrets only from the personal 1Password account (d.apps.onepassword.allowedAccounts), so the `work-env`
+# - op-secrets only from the personal 1Password account (d.apps.onepassword.allowedAccounts), so a work
 #   secret is neither evaluated nor fetched, and no work token file is needed;
 # - no ~/projects/work/.envrc, no direnv whitelist entry for it and no mise trust for the tree (home/default.nix,
 #   home/linux-shell.nix);
