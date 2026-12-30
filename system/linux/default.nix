@@ -40,6 +40,9 @@
     max-jobs = "auto";
     # "root" is already trusted by system-manager's own nix module.
     trusted-users = [ user ];
+    # Nobody else on the host may use the Nix daemon: its builds run as other users, outside the limits of whoever asks.
+    # Root is always allowed.
+    allowed-users = [ user ];
     download-buffer-size = 134217728; # 128 MiB, same as the Macs
     warn-dirty = false;
   };
