@@ -264,6 +264,8 @@ in
         "mcp__claude-code-remote__create_trigger"
         "mcp__claude-code-remote__update_trigger"
         "mcp__claude-code-remote__fire_trigger"
+        "mcp__claude-code-remote__send_message"
+        "mcp__claude-code-remote__unarchive_session"
         "Agent(isolation:remote)"
         "Bash(claude --cloud*)"
         "Bash(claude * --cloud*)"

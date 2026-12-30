@@ -83,13 +83,16 @@
         disableClaudeAiConnectors = true;
       };
       # Cloud sessions and cloud scheduled tasks bring the account's connectors, so sessions here do not start them
-      # (olympus-sdk#1743). Listing sessions, messages between sessions, local timers and Remote Control stay.
+      # (olympus-sdk#1743). A message can also wake a cloud session that exists, so that tool is refused too. Listing
+      # sessions, SendMessage between the sessions of this host, local timers and Remote Control stay.
       d.claudeHarness.settings.deny = [
         "RemoteTrigger"
         "mcp__claude-code-remote__create_session"
         "mcp__claude-code-remote__create_trigger"
         "mcp__claude-code-remote__update_trigger"
         "mcp__claude-code-remote__fire_trigger"
+        "mcp__claude-code-remote__send_message"
+        "mcp__claude-code-remote__unarchive_session"
         "Agent(isolation:remote)"
         "Bash(claude --cloud*)"
         "Bash(claude * --cloud*)"
