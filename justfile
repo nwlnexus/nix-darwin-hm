@@ -69,14 +69,36 @@ git-safe-directory-remove:
 export-iterm-profile:
     ./scripts/export-iterm-profile.sh
 
-# Manual SSH key fetch — normally op-secrets (via home-manager activation)
-# handles this declaratively. Use these recipes only as an escape hatch
-# (e.g. fresh machine, op-secrets failed, or you want a quick re-fetch
-# without rebuilding).
+# Manual SSH key fetch. The work key comes only this way. The personal key is
+# normally placed by op-secrets (home-manager activation); its recipe is an
+# escape hatch (fresh machine, op-secrets failed, quick re-fetch without a rebuild).
 fetch-ssh-keys: fetch-work-ssh-key fetch-personal-ssh-key
 
-fetch-work-ssh-key:
-    op --account="dtlrinc.1password.com" read "op://Employee/3hef3bpdxdt4bdl5ptkm5d3jou/private key" > ~/.ssh/gitlab-work-gl && chmod 600 ~/.ssh/gitlab-work-gl && echo "GitLab SSH key placed at ~/.ssh/gitlab-work-gl"
+# Work SSH key, with your own sign-in to the work 1Password account. Shows the
+# fingerprints of both keys; `just fetch-work-ssh-key check` writes nothing.
+# Nothing is replaced unless both halves were read and belong together.
+fetch-work-ssh-key mode="write":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    umask 077
+    mode={{ quote(mode) }}
+    case "$mode" in write|check) ;; *) echo "usage: just fetch-work-ssh-key [check]" >&2; exit 2 ;; esac
+    key="$HOME/.ssh/gitlab-work-gl"
+    item="op://Employee/3hef3bpdxdt4bdl5ptkm5d3jou"
+    mkdir -p "$HOME/.ssh"
+    tmp="$(mktemp -d "$HOME/.ssh/.fetch.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+    work_op() { env -u OP_CONNECT_HOST -u OP_CONNECT_TOKEN -u OP_SERVICE_ACCOUNT_TOKEN op --account=dtlrinc.1password.com read "$1"; }
+    work_op "$item/private key?ssh-format=openssh" > "$tmp/key"
+    work_op "$item/public key" > "$tmp/key.pub"
+    [ "$(ssh-keygen -y -P "" -f "$tmp/key" | cut -d' ' -f1,2)" = "$(cut -d' ' -f1,2 "$tmp/key.pub")" ] || { echo "the two halves in 1Password do not belong together; nothing was changed" >&2; exit 1; }
+    echo "in 1Password:   $(ssh-keygen -lf "$tmp/key.pub")"
+    if [ -f "$key.pub" ]; then echo "on this Mac:    $(ssh-keygen -lf "$key.pub")"; else echo "on this Mac:    no public key"; fi
+    [ "$mode" = write ] || { echo "check only: nothing was changed"; exit 0; }
+    chmod 644 "$tmp/key.pub"
+    mv "$tmp/key" "$key"
+    mv "$tmp/key.pub" "$key.pub"
+    echo "work SSH key placed at $key"
 
 # Uses the service-account token in ~/projects/personal/.env — fully
 # non-interactive, no 1Password desktop app required.

@@ -22,13 +22,6 @@ let
     filterAttrs (_: s: cfg.allowedAccounts == null || elem (s.account or null) cfg.allowedAccounts) (
       removeAttrs (
         {
-          gitlab-work = {
-            type = "sshKey";
-            account = "my.1password.com";
-            source = "op://Dev/44adgxe36ozbj2jyhwg3dfdyui";
-            dest = "${config.home.homeDirectory}/.ssh/gitlab-work-gl";
-            writePublicKey = true;
-          };
           github-personal = {
             type = "sshKey";
             account = "my.1password.com";
@@ -187,14 +180,9 @@ in
       # many tools that auto-source `~/.config/*/env` files. If the file is
       # absent, op-secrets falls back to interactive auth.
       #
-      # Autonomous-run expectation: every secret in this block is expected to
-      # come from the module-level account (`my.1password.com`). The work key
-      # below is the explicit exception — its per-secret `account` override
-      # causes op-secrets to drop the module token for that fetch and fall
-      # back to the interactive `op` session for `dtlrinc.1password.com`
-      # (provided by the 1Password desktop app's CLI integration). If you need
-      # work to be autonomous as well, give it its own
-      # `serviceAccountTokenCommand` pointing at a work-account token file.
+      # The work ssh key (~/.ssh/gitlab-work-gl) is not here: it lives in the
+      # work account's Employee vault, which no service account can read.
+      # `just fetch-work-ssh-key` places it with your own sign-in.
       # Off when no secret is left after the filters (a server, d.server): op-secrets would otherwise still try
       # to authenticate and fail the switch on a host with no 1Password token.
       op-secrets = {
