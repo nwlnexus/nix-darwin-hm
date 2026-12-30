@@ -75,6 +75,13 @@
       # Picks this host's entry of hostContainment in the autoMode source (home/cli/claude/harness.nix,
       # olympus-sdk#576 layer 2).
       d.claudeHarness.settings.autoModeHost = "ai-agent-host";
+      # The claude.ai connectors of the account stay out of the sessions here; the Macs keep them (olympus-sdk#1743).
+      # This value replaces the module's default, so isolatePeerMachines is repeated. To turn the connectors on
+      # again, set false: the merge never removes a key.
+      d.claudeHarness.settings.extra = {
+        isolatePeerMachines = true;
+        disableClaudeAiConnectors = true;
+      };
 
       # Memory comes from the olympus-memory plugin (olympus-sdk#753): ~/.claude-personal declares the private
       # olympus-private marketplace and enables olympus-memory; its /olympus-memory:setup writes ~/.config/memory
