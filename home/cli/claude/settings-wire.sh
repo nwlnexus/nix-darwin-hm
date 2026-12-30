@@ -1,13 +1,14 @@
 # Keep the nix-owned permission rules and auto-mode config in each Claude dir's settings.json.
 # Activation script for home/cli/claude/harness.nix (wrapped by writeShellApplication: bash, set -euo pipefail).
 #
-#   settings-wire <allow.json> <auto-mode.json | -> [--set <extra.json>] <settings.json>...
+#   settings-wire <allow.json> <auto-mode.json | -> [--set <extra.json>] [--deny <deny.json>] <settings.json>...
 #
 # <allow.json> is a JSON array of permission rules; <auto-mode.json> is a JSON object, or `-` to leave
 # .autoMode alone. Claude Code owns and rewrites settings.json, so this never replaces the file from nix. It edits
 # two keys with jq, the same way ./plugin-wire.sh does:
 #   - .permissions.allow: every rule of <allow.json> that is missing is appended, in order; nothing is ever
 #     removed or reordered (a rule added by hand or by Claude Code stays);
+#   - .permissions.deny: the same union with the rules of <deny.json> (a JSON array of permission rules, optional);
 #   - .autoMode: replaced as a whole by <auto-mode.json> (nix owns that key), unless `-` was given;
 #   - every key of <extra.json> (a JSON object, optional) is set at the top level, deep-merged over what is there;
 #   - every other key is left exactly as it was.
@@ -27,6 +28,14 @@ extra='{}'
 if [ "${1:-}" = --set ]; then
   if ! extra=$(jq -ce 'if type == "object" then . else error("not an object") end' "${2:-/dev/null}" 2>/dev/null); then
     warn "${2:-}: not a JSON object; nothing wired"
+    exit 0
+  fi
+  shift 2
+fi
+deny='[]'
+if [ "${1:-}" = --deny ]; then
+  if ! deny=$(jq -ce 'if type == "array" and all(.[]; type == "string") then . else error("not an array of strings") end' "${2:-/dev/null}" 2>/dev/null); then
+    warn "${2:-}: not a JSON array of strings; nothing wired"
     exit 0
   fi
   shift 2
@@ -51,6 +60,9 @@ JQ='
     | reduce $allow[] as $r (.; if any(.[]; . == $r) then . else . + [$r] end))
 | if $auto == null then . else .autoMode = $auto end
 | . * $extra
+| if $deny == [] then . else .permissions.deny = (
+    (.permissions.deny // []) | if type == "array" then . else error("permissions.deny is not an array") end
+    | reduce $deny[] as $r (.; if any(.[]; . == $r) then . else . + [$r] end)) end
 '
 
 wire_one() { # settings.json
@@ -66,7 +78,7 @@ wire_one() { # settings.json
   fi
   mkdir -p "$(dirname "$file")"
   tmp=$(mktemp "$(dirname "$file")/.settings-wire.XXXXXX" 2>/dev/null) || tmp=$(mktemp)
-  if ! jq --argjson allow "$allow" --argjson auto "$auto" --argjson extra "$extra" "$JQ" "$src" >"$tmp" 2>"$tmp.err"; then
+  if ! jq --argjson allow "$allow" --argjson auto "$auto" --argjson extra "$extra" --argjson deny "$deny" "$JQ" "$src" >"$tmp" 2>"$tmp.err"; then
     warn "$file left untouched: $(head -n 1 "$tmp.err" 2>/dev/null)"
     rm -f "$tmp" "$tmp.err"
     [ "$src" = "$file" ] || rm -f "$src"

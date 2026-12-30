@@ -95,6 +95,7 @@ let
     builtins.toJSON (cfg.settings.allow ++ privateAllow)
   );
   autoModeJson = pkgs.writeText "claude-auto-mode.json" (builtins.toJSON autoMode);
+  denyJson = pkgs.writeText "claude-deny.json" (builtins.toJSON cfg.settings.deny);
   extraJson = pkgs.writeText "claude-settings-extra.json" (builtins.toJSON cfg.settings.extra);
   wireSettings =
     cfg.settings.enable
@@ -333,7 +334,7 @@ in
         type = lib.types.bool;
         default = true;
         description = ''
-          Add `allow` to `.permissions.allow` and set `.autoMode` in each Claude dir's settings.json at activation.
+          Add `allow` to `.permissions.allow` and `deny` to `.permissions.deny`, and set `.autoMode` in each Claude dir's settings.json at activation.
           Turning it off stops the wiring; rules and autoMode already written stay.
         '';
       };
@@ -360,6 +361,14 @@ in
         description = ''
           Permission rules merged into `.permissions.allow` (union: missing rules are appended, nothing is
           removed; olympus-sdk#576 layer 1).
+        '';
+      };
+      deny = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = ''
+          Permission rules merged into `.permissions.deny` (union, as for `allow`: a rule taken out here stays in
+          settings.json until it is removed there by hand).
         '';
       };
       extra = lib.mkOption {
@@ -438,6 +447,8 @@ in
         run ${settingsWire}/bin/settings-wire ${allowJson} ${
           if autoMode == null then "-" else "${autoModeJson}"
         } ${lib.optionalString (cfg.settings.extra != { }) "--set ${extraJson}"} ${
+          lib.optionalString (cfg.settings.deny != [ ]) "--deny ${denyJson}"
+        } ${
           lib.concatMapStringsSep " " (dir: lib.escapeShellArg "${home}/${dir}/settings.json") cfg.dirs
         } || true
       ''
