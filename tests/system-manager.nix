@@ -27,6 +27,11 @@ in
       "root"
     ];
   };
+  # No other account of the host gets the Nix daemon; without the setting Nix allows everybody ("*").
+  testAllowedUsers = {
+    expr = sm.nix.settings.allowed-users;
+    expected = [ "nwilliams-lucas" ];
+  };
   # Replacing the installer's nix.conf must keep its build-users-group.
   testBuildUsersGroup = {
     expr = sm.nix.settings.build-users-group;
