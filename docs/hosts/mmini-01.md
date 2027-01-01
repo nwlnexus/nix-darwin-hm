@@ -186,26 +186,22 @@ and Tart. Neither does anything useful until the owner has done the one-time ste
    The loop refuses a file that is not owned by root or is readable by anyone else. Within a minute it registers a
    runner; no restart is needed.
 
-2. **Ansible public key.** The VM's only login is an `ansible` user with this key. Put one public key line in place
-   (the key itself, not a private key):
+2. **Provision the VM.** As the owner (not with sudo), on a terminal, with the tailnet tags of the VM. It pulls the
+   image, sizes the VM and boots it on Tart's NAT network (the image ships `admin`/`admin`, reachable only from this
+   Mac). There it installs atlas with its install script, which asks you for the bootstrap key and shows a Tailscale
+   login link. Open the link yourself and show it to nobody; type `yes` only if it names your tailnet. Then it turns
+   off ssh password logins, locks `admin`, checks that the `admin` password no longer works, shuts the VM down and
+   writes the marker. It is safe to run again: with the marker present it only prints the MAC address. If it stops on
+   a Keychain error over ssh, run `security unlock-keychain login.keychain` once and run it again.
 
    ```sh
-   sudo install -d -m 0755 /etc/server-vm
-   printf '%s\n' '<ANSIBLE_PUBLIC_KEY_LINE>' | sudo tee /etc/server-vm/ansible.pub >/dev/null
+   server-vm-provision <TAGS>
    ```
 
-3. **Provision the VM.** As the owner (not with sudo). It pulls the image, sizes the VM, boots it on Tart's NAT
-   network (the image ships `admin`/`admin`, reachable only from this Mac), creates `ansible` with the key and
-   passwordless sudo, turns off ssh password logins, allows only `ansible` to ssh in, locks `admin`, checks that the
-   `admin` password no longer works, shuts the VM down and writes the marker. It is safe to run again: with the
-   marker present it only prints the MAC address. If it stops on a Keychain error over ssh, run
-   `security unlock-keychain login.keychain` once and run it again.
+   The VM has no account of its own then. Get in with `ssh root@<VM_NAME>` over Tailscale, or with a command through
+   atlas, until a role from atlas creates the accounts.
 
-   ```sh
-   server-vm-provision
-   ```
-
-4. **DHCP reservation.** The script prints `MAC address: ...` (it is also `macAddress` in
+3. **DHCP reservation.** The script prints `MAC address: ...` (it is also `macAddress` in
    `~/.tart/vms/mmini-01-vm/config.json`; Tart keeps it for the life of the VM). Add a DHCP reservation for that MAC
    on the .253 network in the router. Within about 30 s of the marker the LaunchDaemon starts the VM on `en0`; if
    the reservation came later, restart the VM so it asks again:
@@ -214,7 +210,7 @@ and Tart. Neither does anything useful until the owner has done the one-time ste
    sudo launchctl kickstart -k system/io.olympus.server-vm
    ```
 
-   The VM joins k3s as an agent through Ansible, from the cluster repo; nothing in this repo does that.
+   The VM joins k3s through atlas (`atlas cluster add-worker`); nothing in this repo does that.
 
 ### Checks
 
@@ -276,9 +272,9 @@ The VM is up, headless and bridged:
 ```sh
 tart list
 tail -n 20 ~/Library/Logs/server-vm.log
-ssh -o PasswordAuthentication=no ansible@<VM_ADDRESS> hostname
+ssh root@<VM_NAME> hostname
 ssh -o PubkeyAuthentication=no admin@<VM_ADDRESS> true
-ssh ansible@<VM_ADDRESS> 'uname -m; nproc; free -g; df -h /'
+ssh root@<VM_NAME> 'uname -m; nproc; free -g; df -h /'
 ```
 
 Expect `mmini-01-vm` running in `tart list`, the address you reserved for `<VM_ADDRESS>`, the first ssh printing the
